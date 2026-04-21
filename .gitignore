@@ -43,7 +43,7 @@ studies/
 .env
 .env.local
 *.parquet.local
-
+events.out.tfevents.*
 !packages/abm/src/abm/studies/
 
 # uv

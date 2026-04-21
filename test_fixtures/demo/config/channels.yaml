@@ -1,0 +1,24 @@
+names: [tv, digital]
+channels:
+  tv:
+    name: tv
+    display_name: Linear TV
+    cpm_reference: 20.0
+    reach_curve_kind: log
+    adstock_decay_prior_mean: 0.5
+    adstock_decay_prior_sd: 0.15
+    hill_shape_prior_mean: 1.5
+    hill_shape_prior_sd: 0.5
+    hill_half_sat_prior_mean: 1.0
+    hill_half_sat_prior_sd: 0.3
+  digital:
+    name: digital
+    display_name: Digital
+    cpm_reference: 8.0
+    reach_curve_kind: concave
+    adstock_decay_prior_mean: 0.3
+    adstock_decay_prior_sd: 0.1
+    hill_shape_prior_mean: 1.2
+    hill_shape_prior_sd: 0.4
+    hill_half_sat_prior_mean: 0.7
+    hill_half_sat_prior_sd: 0.25

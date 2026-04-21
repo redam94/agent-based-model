@@ -1,0 +1,5 @@
+names: [acme, zenith]
+display_names:
+  acme: Acme
+  zenith: Zenith
+focal_brands: [acme]

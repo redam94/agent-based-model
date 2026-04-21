@@ -1,0 +1,5 @@
+names: [national]
+population:
+  national: 100000
+cost_of_living_index:
+  national: 1.0
