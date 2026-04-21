@@ -125,12 +125,75 @@ def build_agent_brand_affinity() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def build_brand_sales_target() -> pd.DataFrame:
+    """Synthesize brand_sales_target by running the kernel at a reference theta.
+
+    This is the "known-good theta -> observed sales" round-trip: upload
+    includes target frames, the calibration worker projects them into
+    ``m_obs``, HM+SNPE narrow the posterior around the reference theta.
+    It's a sanity-check demo, not a fairness test for recovery.
+    """
+    # Late imports: kept out of script-wide imports so simply running
+    # ``build_demo_fixtures.py`` without JAX installed still writes the
+    # tabular frames; only the target-frame section requires the kernel.
+    from pathlib import Path  # noqa: PLC0415
+    import sys  # noqa: PLC0415
+
+    repo = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(repo / "packages/abm/src"))
+    sys.path.insert(0, str(repo / "packages/contracts/src"))
+
+    import jax  # noqa: PLC0415
+    import numpy as np  # noqa: PLC0415
+    from abm.calibration.priors import hierarchical_prior_model  # noqa: PLC0415
+    from abm.calibration.priors.defaults import literature_priors  # noqa: PLC0415
+    from abm.io.adapter import build_kernel_inputs, DatasetFrames  # noqa: PLC0415
+    from abm.config import load_configs  # noqa: PLC0415
+    from abm.kernel.kernel import run_kernel  # noqa: PLC0415
+
+    # Rebuild frames + config from in-memory fixtures.
+    frames = DatasetFrames(
+        spend=_to_pyarrow_strings(build_spend()),
+        price=_to_pyarrow_strings(build_price()),
+        macro=None,
+        agents=_to_pyarrow_strings(build_agents()),
+        agent_channel_prefs=_to_pyarrow_strings(build_agent_channel_prefs()),
+        agent_brand_affinity=_to_pyarrow_strings(build_agent_brand_affinity()),
+    )
+    bundle = load_configs(CONFIG_DIR)
+    cfg, inputs = build_kernel_inputs(frames=frames, bundle=bundle)
+
+    key = jax.random.PRNGKey(0)
+    params = hierarchical_prior_model(key, cfg, bundle.priors)
+    out = run_kernel(cfg, inputs, params, jax.random.PRNGKey(1))
+    sales = np.asarray(out.brand_sales)  # (T, B, R)
+
+    rows = []
+    for t in range(cfg.horizon):
+        for bi, b in enumerate(cfg.brand_names):
+            for ri, r in enumerate(cfg.region_names):
+                rows.append({
+                    "period": int(t), "brand": b, "region": r,
+                    "sales": float(sales[t, bi, ri]),
+                })
+    return pd.DataFrame(rows)
+
+
 def write_dataset() -> None:
     _write_parquet(build_spend(),                 DATASET_DIR / "spend.parquet")
     _write_parquet(build_price(),                 DATASET_DIR / "price.parquet")
     _write_parquet(build_agents(),                DATASET_DIR / "agents.parquet")
     _write_parquet(build_agent_channel_prefs(),   DATASET_DIR / "agent_channel_prefs.parquet")
     _write_parquet(build_agent_brand_affinity(),  DATASET_DIR / "agent_brand_affinity.parquet")
+    # brand_sales_target: kernel output at a fixed prior-drawn theta, serves as
+    # the calibration's observed moments. Skip silently if JAX isn't available
+    # so the tabular-only fixture path still works in minimal environments.
+    try:
+        _write_parquet(
+            build_brand_sales_target(), DATASET_DIR / "brand_sales_target.parquet",
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(f"  (skipped brand_sales_target: {exc})")
 
 
 # ---------------------------------------------------------------------------
@@ -210,12 +273,16 @@ Regenerate with:
 
 ## Shape
 
-* `dataset/` — 5 parquet files required by `POST /datasets`:
+* `dataset/` — 6 parquet files required by `POST /datasets`:
   - `spend.parquet` — per-(period, brand, region, channel), 4w x 2b x 1r x 2k = 16 rows
   - `price.parquet` — per-(period, brand, region), 8 rows
   - `agents.parquet` — 8 agents across 2 segments
   - `agent_channel_prefs.parquet` — 16 rows
   - `agent_brand_affinity.parquet` — 16 rows
+  - `brand_sales_target.parquet` — kernel output at a fixed prior-drawn
+    theta, serialised as the "observed" moments the calibration fits
+    against. Round-trip demo: the calibration should recover something
+    close to the seed theta.
 * `config/` — 4 YAMLs required by `POST /configs`:
   - `brands.yaml` — 2 brands (acme, zenith)
   - `regions.yaml` — 1 region (national)
@@ -235,11 +302,15 @@ Kernel output shape: `T=4, B=2, R=1, K=2, N=8`.
    pick any seed (e.g. 0). The kernel simulates in under a second; the
    run detail page shows SSE progress + manifest + artifact keys.
 4. **Calibrations page** (`/calibrations`): submit with the same dataset +
-   config IDs. The endpoint persists + enqueues `run_calibration_task`;
-   the current worker body is an honest stub (posterior pipeline lands in
-   a future session), so the run will transition `queued → failed` with
-   a message pointing at the deferred work. The HTTP surface + metadata
-   persistence are real.
+   config IDs. The worker loads `brand_sales_target.parquet` from the
+   dataset, projects it into the moment layout, and runs HM
+   pre-shrinkage + SNPE against those observed moments. On completion it
+   writes `calibrations/{id}/posterior.parquet` + `manifest.json`, plus
+   an auto-generated PPC validation report at
+   `calibrations/{id}/validation/ppc.json`. Recovery + invariance
+   validators are on-demand (they cost N-fold the calibration runtime),
+   so `POST /calibrations/{id}/publish` will 409 until those are run
+   explicitly.
 
 ## Works without Redis?
 

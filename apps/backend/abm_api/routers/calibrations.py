@@ -1,19 +1,19 @@
 """``/calibrations`` router.
 
 Calibrations POST accepts a dataset + config, persists a queued record,
-and enqueues ``run_calibration_task``. The full HM + SBI + HMC worker
-body is deferred to P3 execution wiring; the worker task currently marks
-the record failed with a clear message. The endpoint is real so:
+and enqueues ``run_calibration_task``. The worker runs HM -> SNPE against
+the dataset's observed target frames (``brand_sales_target`` /
+``brand_share_target`` / ``funnel_target``) and writes
+``calibrations/{id}/posterior.parquet`` + ``manifest.json``.
 
-* ``/optimizations`` can validate ``calibration_id`` existence without
-  relying on 501 responses,
-* the frontend can render a proper list + status transitions,
-* publish/validation endpoints (``/calibrations/{id}/publish``) that
-  exist in :mod:`.validation` now see a real record they can publish.
+Status reconciliation on GET mirrors ``/runs``: the worker doesn't touch
+the DB directly, so we probe the manifest key on read and flip
+``queued``/``running`` to ``completed`` when the manifest is present.
 """
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 
 from abm_contracts import (
@@ -25,7 +25,7 @@ from abm_contracts import (
 from arq.connections import RedisSettings, create_pool
 from fastapi import APIRouter, HTTPException, status
 
-from ..deps.stores import MetadataDep, SettingsDep
+from ..deps.stores import MetadataDep, ObjectStoreDep, SettingsDep
 from ..metadata import CalibrationRecord
 
 router = APIRouter(prefix="/calibrations", tags=["calibrations"])
@@ -108,11 +108,38 @@ def list_calibrations(
     ]
 
 
+def _manifest_key(cal_id: str) -> str:
+    return f"calibrations/{cal_id}/manifest.json"
+
+
+def _fetch_manifest(store, cal_id: str) -> dict | None:
+    key = _manifest_key(cal_id)
+    try:
+        raw = store.get_bytes(key)
+    except Exception:
+        return None
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+
+
 @router.get("/{calibration_id}", response_model=CalibrationInfo)
-def get_calibration(calibration_id: str, metadata: MetadataDep) -> CalibrationInfo:
+def get_calibration(
+    calibration_id: str, metadata: MetadataDep, store: ObjectStoreDep,
+) -> CalibrationInfo:
     rec = metadata.get_calibration(calibration_id)
     if rec is None:
         raise HTTPException(status_code=404, detail=f"calibration {calibration_id!r} not found")
+    # Worker writes manifest.json but does not touch the DB; reconcile here.
+    if rec.status in ("queued", "running"):
+        manifest = _fetch_manifest(store, calibration_id)
+        if manifest is not None:
+            metadata.update_calibration_status(
+                calibration_id, status="completed",
+                manifest_key=_manifest_key(calibration_id),
+            )
+            rec = metadata.get_calibration(calibration_id) or rec
     return _record_to_info(rec)
 
 

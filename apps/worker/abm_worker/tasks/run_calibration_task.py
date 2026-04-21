@@ -1,40 +1,69 @@
-"""arq wrapper for the full HM + SBI + HMC calibration pipeline.
+"""arq wrapper for the target-frame calibration pipeline.
 
-MVP body marks the job failed with a clear message. The pure pipeline
-exists in pieces under :mod:`abm.calibration` (hm.core / sbi.train /
-hmc.obs_layer) and in :mod:`abm.calibration.sbi.artifacts` (posterior
-writer). A later session wires them end-to-end behind this worker task.
+Thin adapter: decode payload, build object store, call the pure body, map
+its result back into an arq-friendly dict. The pure body lives in
+``abm_worker.tasks.run_calibration``.
 
-Why the POST endpoint is real despite the worker stub: downstream callers
-(``/optimizations``) validate ``calibration_id`` and the frontend lists
-calibrations by status. Returning 501 from the endpoint would force every
-caller to special-case that, whereas a queued record with a failing worker
-task surfaces failure as data, not as a protocol exception.
+Failure handling matches ``run_optimization_task``: body-level exceptions
+are caught and returned as ``{"status": "failed", ...}`` so arq records a
+completed job with a failure payload rather than a blown-up retry loop.
+The backend reconciles DB status on the next GET via manifest presence.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
+
+from .run_calibration import CalibrationRequest, run_calibration
 
 log = logging.getLogger("abm_worker.calibrations")
 
 
-async def run_calibration_task(ctx: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+async def run_calibration_task(
+    ctx: dict[str, Any], payload: dict[str, Any],
+) -> dict[str, Any]:
     del ctx
-    cal_id = payload.get("calibration_id")
-    log.warning(
-        "calibration %s: worker body not yet wired; HM/SBI/HMC modules exist pure-form "
-        "under packages/abm/src/abm/calibration but lack end-to-end glue",
-        cal_id,
+    from ..worker import _make_object_store  # noqa: PLC0415
+
+    req = CalibrationRequest(
+        calibration_id=payload["calibration_id"],
+        dataset_id=payload["dataset_id"],
+        config_id=payload["config_id"],
+        n_waves=int(payload.get("n_waves", 3)),
+        n_train=int(payload.get("n_train", 300)),
+        n_posterior_samples=int(payload.get("n_posterior_samples", 500)),
+        hm_threshold=float(payload.get("hm_threshold", 3.0)),
+        orphan_threshold=float(payload.get("orphan_threshold", 0.9)),
+        snpe_max_epochs=int(payload.get("snpe_max_epochs", 200)),
+        seed=int(payload.get("seed", 0)),
     )
+    store = _make_object_store()
+
+    try:
+        # SNPE training + kernel pool are blocking (torch + JAX CPU-bound).
+        # Running in a thread keeps the arq event loop responsive for
+        # cancellation polls / heartbeats. The worker pre-warms JAX at
+        # startup so the first call doesn't pay the JIT tax here.
+        result = await asyncio.to_thread(run_calibration, request=req, store=store)
+    except Exception as exc:  # noqa: BLE001
+        log.exception("calibration %s failed", req.calibration_id)
+        return {
+            "status": "failed",
+            "calibration_id": req.calibration_id,
+            "error": str(exc),
+        }
+
     return {
-        "status": "failed",
-        "calibration_id": cal_id,
-        "error": (
-            "run_calibration_task is a scaffolding stub. Submit + metadata work; the worker "
-            "body composing abm.calibration.hm + sbi + hmc + artifacts lands in a later "
-            "session. For optimization testing, write a posterior.parquet under "
-            "calibrations/{id}/ manually."
-        ),
+        "status": "completed",
+        "calibration_id": result.calibration_id,
+        "posterior_key": result.posterior_key,
+        "manifest_key": result.manifest_key,
+        "n_present_moments": result.n_present_moments,
+        "n_orphan_parameters": result.n_orphan_parameters,
+        "validation_keys": result.validation_keys,
     }
+
+
+__all__ = ["run_calibration_task"]
