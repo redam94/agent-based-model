@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JAX_PLATFORMS: cpu
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: "0.5.13"
+          enable-cache: true
+      - name: Install workspace
+        run: uv sync --all-packages --all-extras
+      - name: ruff check
+        run: .venv/bin/ruff check packages apps
+      - name: ruff format --check
+        run: .venv/bin/ruff format --check packages apps
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: "0.5.13"
+          enable-cache: true
+      - name: Install workspace
+        run: uv sync --all-packages --all-extras
+      - name: mypy
+        run: .venv/bin/mypy packages/abm/src packages/contracts/src
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: "0.5.13"
+          enable-cache: true
+      - name: Install workspace on Python ${{ matrix.python-version }}
+        run: uv sync --all-packages --all-extras --python ${{ matrix.python-version }}
+      - name: pytest
+        run: .venv/bin/pytest -q packages/abm/tests

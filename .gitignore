@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# JAX / numerical
+*.npy
+*.npz
+*.pkl
+
+# Node
+node_modules/
+dist-ssr/
+*.local
+.vite/
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Project artifacts
+artifacts/
+runs/
+calibrations/
+optimizations/
+studies/
+.env
+.env.local
+*.parquet.local
+
+# uv
+.uv/
+uv.lock

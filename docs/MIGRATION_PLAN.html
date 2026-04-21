@@ -1,0 +1,2002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>ABM Monorepo Migration &amp; Counterfactual-Grade Calibration Plan</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose",
+    flowchart: { htmlLabels: true, curve: "basis" } });
+</script>
+<style>
+  :root {
+    --bg: #ffffff;
+    --fg: #1b1f23;
+    --muted: #586069;
+    --accent: #0b5fff;
+    --accent-2: #1b7a3a;
+    --warn: #b1541a;
+    --danger: #b02020;
+    --panel: #f6f8fa;
+    --border: #d0d7de;
+    --code: #eef2f7;
+  }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    line-height: 1.55; font-size: 15.5px; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 32px 28px 80px; }
+  header { border-bottom: 1px solid var(--border); padding-bottom: 18px; margin-bottom: 28px; }
+  h1 { font-size: 30px; margin: 0 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 22px; margin: 40px 0 10px; padding-top: 18px; border-top: 1px solid var(--border); }
+  h3 { font-size: 17px; margin: 22px 0 8px; color: #111; }
+  h4 { font-size: 15px; margin: 16px 0 6px; color: #222; }
+  p, li { color: var(--fg); }
+  .meta { color: var(--muted); font-size: 13px; }
+  nav.toc { background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 18px; margin: 18px 0 24px; font-size: 14px; column-count: 2; column-gap: 24px; }
+  nav.toc a { color: var(--accent); text-decoration: none; }
+  nav.toc a:hover { text-decoration: underline; }
+  nav.toc ol { margin: 4px 0 0 18px; padding: 0; }
+  code, pre { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 13px; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 3px; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 6px; overflow-x: auto;
+    border: 1px solid var(--border); }
+  pre code { background: transparent; padding: 0; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 18px; margin: 16px 0; }
+  .callout { border-left: 4px solid var(--accent); background: #eef4ff; padding: 12px 16px;
+    border-radius: 0 6px 6px 0; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--warn); background: #fff4e5; }
+  .callout.danger { border-left-color: var(--danger); background: #fdecec; }
+  .callout.ok { border-left-color: var(--accent-2); background: #ecf7ef; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 14px; }
+  th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--panel); }
+  .fig { margin: 18px 0 22px; }
+  .fig .cap { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } nav.toc { column-count: 1; } }
+  .mermaid { background: #fff; border: 1px solid var(--border); border-radius: 6px;
+    padding: 10px; margin: 16px 0; }
+  .tag { display: inline-block; background: var(--code); color: #333; padding: 1px 8px;
+    border-radius: 10px; font-size: 12px; margin-right: 4px; }
+  .tag.now { background: #ffe4c4; color: #6a3a00; }
+  .tag.next { background: #d7e9ff; color: #003d80; }
+  .tag.later { background: #e6dafd; color: #3b157a; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 28px 0; }
+  .kpi { display: inline-block; margin-right: 18px; font-size: 13px; color: var(--muted); }
+  .kpi b { color: var(--fg); font-size: 15px; display: block; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>ABM Monorepo Migration &amp; Counterfactual-Grade Calibration Plan</h1>
+  <div class="meta">
+    Target repo: <code>ABM</code> &middot; Scope: architecture, calibration, validation, simulation studies &middot; Status: proposal
+  </div>
+  <p>
+    This document proposes a migration of the current locally-run ABM platform (three duplicated simulation engines plus a 332&nbsp;KB Streamlit UI) into a standard monorepo with a React/Vite frontend, a FastAPI backend, <code>arq</code> workers backed by Redis, and a single installable Python library housing the ABM kernel, calibration, and validation. It also lays out the scientific workflow needed for the ABM to be used for <em>counterfactual</em> reasoning: identifiability-aware calibration, pre-registered validation, and simulation studies that surface equifinality before stakeholders mistake a fit for a mechanism.
+  </p>
+</header>
+
+<nav class="toc">
+  <ol>
+    <li><a href="#current">1. Current state &amp; forces for change</a></li>
+    <li><a href="#goals">2. Design goals &amp; non-goals</a></li>
+    <li><a href="#repo">3. Target monorepo layout</a></li>
+    <li><a href="#runtime">4. Runtime architecture (FastAPI + arq + Redis)</a></li>
+    <li><a href="#kernel">5. Unified simulation kernel (DRY)</a></li>
+    <li><a href="#smm">6. Current calibration &mdash; Simulated Method of Moments</a></li>
+    <li><a href="#params">7. Parameter catalogue &amp; informative observables</a></li>
+    <li><a href="#critique">8. Critique of the ABM design &amp; alternative latent-factor structures</a></li>
+    <li><a href="#obs">9. Observation model (mixed-frequency &amp; survey noise)</a></li>
+    <li><a href="#calib">10. Calibration &mdash; identifiability-first</a></li>
+    <li><a href="#equifinality">11. Equifinality &amp; the observables problem</a></li>
+    <li><a href="#validation">12. Validation &amp; counterfactual accuracy</a></li>
+    <li><a href="#sims">13. Simulation studies</a></li>
+    <li><a href="#data">14. Data contracts &amp; storage</a></li>
+    <li><a href="#ui">15. Frontend migration</a></li>
+    <li><a href="#plan">16. Phased migration plan</a></li>
+    <li><a href="#risks">17. Risks, rollback, open questions</a></li>
+  </ol>
+</nav>
+
+<!-- =============================================== -->
+<h2 id="current">1. Current state &amp; forces for change</h2>
+
+<p>
+  The repository today ships three ABM variants (<code>abm_1/</code>, <code>abm_2/</code>, <code>abm_3/</code>) that share a common simulation skeleton &mdash; exposure &rarr; states &rarr; choice &rarr; aggregation &mdash; but copy the kernel per variant with small shape changes (single brand, multi brand, multi brand&times;region). A calibration package (<code>abm_core/</code>) already abstracts an optimizer protocol across the three engines; a <code>shared/</code> package holds ~30 utility modules that the engines already depend on. The UI is a single synchronous Streamlit file (<code>streamlit_app/app.py</code>, ~332&nbsp;KB) that runs simulation and calibration inside the web process.
+</p>
+
+<div class="panel">
+  <span class="kpi"><b>~13.4k</b> LOC across abm_1/2/3</span>
+  <span class="kpi"><b>~70&ndash;80%</b> duplicated kernel logic</span>
+  <span class="kpi"><b>332 KB</b> single Streamlit file</span>
+  <span class="kpi"><b>0</b> async workers</span>
+  <span class="kpi"><b>9 / 15</b> calibrated params (ABM-1 / ABM-2&amp;3 full)</span>
+</div>
+
+<div class="fig">
+  <div id="fig-loc" style="height: 360px;"></div>
+  <div class="cap">Fig. 1 &mdash; Approximate line counts by module. The three ABM variants dominate and are mostly duplicated; <code>shared/</code> and <code>abm_core/</code> are already the &ldquo;good&rdquo; shape we want to grow.</div>
+</div>
+
+<h3>1.1 Where DRY breaks today</h3>
+<ul>
+  <li>Each ABM has its own <code>engine.py</code>, <code>states.py</code>, <code>choice.py</code>, <code>exposure.py</code>, <code>aggregation.py</code>, <code>calibration.py</code>, and <code>calibration_adapter.py</code>. Bug fixes and numerical changes are applied 3&times;.</li>
+  <li>Parameter naming is inconsistent: <code>awareness_decay</code> (ABM-1) vs <code>decay_awareness</code> (ABM-2/3). CSV column layouts differ too.</li>
+  <li>LOB / product handling, accelerator sub-sampling, scenario application, and geo aggregation are re-implemented per ABM.</li>
+  <li>Streamlit duplicates presentation logic for each ABM (KPI blocks, timeseries charts, funnel charts).</li>
+</ul>
+
+<h3>1.2 Why the UI is blocking scale</h3>
+<p>
+  A CMA-ES run at 5&nbsp;k agents &times; 500 evaluations can take 5&ndash;30 minutes on a laptop. Because the Streamlit process <em>is</em> the worker, the tab freezes, a user reload kills the run, and nothing can be cancelled cleanly. Multi-user use is impossible. Long-running studies (Sobol sensitivity, history matching, scenario sweeps) are impractical.
+</p>
+
+<div class="callout warn">
+  <b>Core tension.</b> The ABM is asked to answer counterfactual questions (&ldquo;what if we cut TV spend 20% and shifted to CTV?&rdquo;), but nothing in the current pipeline demonstrates that two indistinguishable fits produce the same counterfactual answer. Equifinality is the central scientific risk and the migration must solve it, not just refactor files.
+</div>
+
+<!-- =============================================== -->
+<h2 id="goals">2. Design goals &amp; non-goals</h2>
+
+<h3>2.1 Goals</h3>
+<ol>
+  <li><b>One simulation kernel</b> parameterised by dimensionality (brands, regions, products) &mdash; no abm_1/2/3 triplication.</li>
+  <li><b>Async execution.</b> Long-running calibration, simulation, and study jobs run on <code>arq</code> workers; the frontend is a thin client.</li>
+  <li><b>Counterfactual fidelity.</b> Calibration and validation workflow explicitly detect equifinality, weak identification, and overfitting <em>before</em> a model is used in decisions.</li>
+  <li><b>Reproducibility.</b> Every job is content-addressed: inputs hash &rarr; run_id; seeds, code version, and data fingerprints stored with every output.</li>
+  <li><b>Installable library.</b> The Python core (<code>abm/</code>) is pip-installable and usable from notebooks, CI, and the backend without touching the UI.</li>
+</ol>
+
+<h3>2.2 Non-goals (for v1 migration)</h3>
+<ul>
+  <li>Multi-tenant auth &amp; RBAC (single-org deployment assumed).</li>
+  <li>Replacing Plotly with a custom chart stack.</li>
+  <li>GPU / Ray / Spark distribution &mdash; vertical scaling via <code>arq</code> worker pool is sufficient for the targeted 10k&ndash;50k agents.</li>
+  <li>Replacing CMA-ES with a new optimizer as the default (we <em>add</em> options, we don't remove the known-working path).</li>
+</ul>
+
+<!-- =============================================== -->
+<h2 id="repo">3. Target monorepo layout</h2>
+
+<p>
+  The monorepo separates deployable artefacts (frontend, backend, workers) from the pure-Python science library. The library is published internally (wheel or monorepo-local editable install) and consumed by both the API and the workers. Integration tests live at the top level and exercise real backend+worker+Redis against sample data.
+</p>
+
+<pre><code>abm/                              # repo root
+├── apps/
+│   ├── frontend/                 # React + Vite + TypeScript (replaces Streamlit)
+│   │   ├── src/pages/            # Data, Calibrate, Run, Scenario, Results, Studies
+│   │   ├── src/components/       # RunCard, ParamTable, PlotlyChart, MermaidDiagram
+│   │   └── src/api/              # auto-generated client from FastAPI OpenAPI
+│   ├── backend/                  # FastAPI
+│   │   ├── abm_api/
+│   │   │   ├── routers/          # /runs, /calibrations, /scenarios, /datasets, /studies
+│   │   │   ├── schemas/          # Pydantic v2 request/response
+│   │   │   ├── deps.py           # Redis, storage, settings
+│   │   │   └── main.py
+│   │   └── tests/
+│   └── worker/                   # arq workers
+│       ├── tasks/                # run_simulation, run_calibration, run_study, run_sensitivity
+│       ├── worker.py             # WorkerSettings
+│       └── tests/
+├── packages/
+│   ├── abm/                      # The Python library (pip-installable)
+│   │   ├── abm/
+│   │   │   ├── kernel/           # dimension-agnostic sim kernel
+│   │   │   │   ├── exposure.py
+│   │   │   │   ├── state.py
+│   │   │   │   ├── choice.py
+│   │   │   │   ├── aggregation.py
+│   │   │   │   └── kernel.py     # Kernel.run(config, inputs, params, seed) -> Output
+│   │   │   ├── variants/         # thin adapters
+│   │   │   │   ├── single.py     # was abm_1
+│   │   │   │   ├── multi.py      # was abm_2
+│   │   │   │   └── geo.py        # was abm_3
+│   │   │   ├── calibration/      # was abm_core.calibration
+│   │   │   │   ├── optimizers/   # cmaes, bayes (optuna), smc_abc, history_matching
+│   │   │   │   ├── objectives/   # scaled_mse, mahalanobis, emd, block_weights
+│   │   │   │   ├── priors.py
+│   │   │   │   ├── identifiability.py
+│   │   │   │   └── posterior.py  # samples, credible intervals, equifinality
+│   │   │   ├── validation/
+│   │   │   │   ├── internal.py   # posterior predictive, coverage
+│   │   │   │   ├── external.py   # holdout windows, geographic holdouts
+│   │   │   │   ├── counterfactual.py # placebo, transportability, what-if checks
+│   │   │   │   └── moments.py
+│   │   │   ├── studies/          # Sobol, Morris, LHS, scenario sweeps
+│   │   │   ├── emulators/        # GP / NN surrogates
+│   │   │   ├── io/               # CSV + Parquet schemas (Pydantic + pandera)
+│   │   │   └── data/             # sample datasets for tests
+│   │   └── tests/                # unit + property-based
+│   └── contracts/                # shared pydantic models used by API + worker
+├── infra/
+│   ├── docker/                   # Dockerfile.api, Dockerfile.worker, Dockerfile.frontend
+│   ├── compose/                  # docker-compose.dev.yml (api, worker, redis, minio)
+│   └── k8s/                      # optional
+├── docs/
+│   ├── architecture.md
+│   ├── calibration.md
+│   ├── validation.md
+│   └── MIGRATION_PLAN.html       # (this file)
+├── scripts/
+├── pyproject.toml                # workspace root (uv/poetry)
+└── Makefile
+</code></pre>
+
+<div class="callout ok">
+  <b>Why this shape.</b> <code>packages/abm</code> has zero web or queue dependencies &mdash; it can be used from a notebook, from CI regression tests, or from a future CLI. The backend becomes a thin translation layer between HTTP and Python dataclasses; workers become thin task wrappers. Everything scientific lives in one place and is versioned as one artifact.
+</div>
+
+<!-- =============================================== -->
+<h2 id="runtime">4. Runtime architecture (FastAPI + arq + Redis)</h2>
+
+<div class="mermaid">
+flowchart LR
+  U[User Browser] -->|HTTPS / JSON| API[FastAPI<br/>apps/backend]
+  API -->|enqueue job| R[(Redis<br/>arq queue + pubsub)]
+  API -->|read status| R
+  W1[arq worker #1] -->|BRPOP| R
+  W2[arq worker #2] -->|BRPOP| R
+  W3[arq worker #N] -->|BRPOP| R
+  W1 -->|import| LIB[packages/abm<br/>kernel + calibration]
+  W2 --> LIB
+  W3 --> LIB
+  LIB -->|read inputs / write outputs| S[(Object Store<br/>S3 / MinIO)]
+  API -->|presigned URLs| S
+  U -->|download / preview| S
+  API -->|SSE / WS progress| U
+  W1 -->|publish progress| R
+</div>
+
+<h3>4.1 Why <code>arq</code> (and not Celery / RQ)</h3>
+<ul>
+  <li><b>asyncio-native</b> &mdash; integrates cleanly with FastAPI and async I/O for progress streaming.</li>
+  <li><b>Single dependency</b> &mdash; Redis, no broker+backend split. Keeps the infra story short.</li>
+  <li><b>Deferred tasks, cron, retries, job cancellation, result TTLs</b> are all first-class.</li>
+  <li>For CPU-bound kernel work we wrap the hot loop in <code>asyncio.to_thread</code> or a <code>ProcessPoolExecutor</code> owned by the worker so we don't starve the event loop.</li>
+</ul>
+
+<h3>4.2 Job lifecycle</h3>
+
+<div class="mermaid">
+sequenceDiagram
+  participant FE as Frontend
+  participant API as FastAPI
+  participant R as Redis
+  participant W as arq Worker
+  participant S as Object Store
+
+  FE->>API: POST /runs (config, data_ref, seed)
+  API->>API: validate + hash => run_id
+  API->>R: enqueue run_simulation(run_id)
+  API-->>FE: 202 {run_id, status: queued}
+  FE->>API: GET /runs/{run_id}/events (SSE)
+  W->>R: BRPOP (picks job)
+  W->>S: read inputs (parquet)
+  W->>W: kernel.run(...)
+  loop every tick/period
+    W->>R: PUBLISH progress:{run_id}
+    API->>FE: SSE progress frame
+  end
+  W->>S: write outputs (parquet + manifest)
+  W->>R: SET result:{run_id}
+  API->>FE: SSE done
+</div>
+
+<h3>4.3 Task taxonomy</h3>
+<table>
+  <thead><tr><th>Task</th><th>Worker fn</th><th>Typical duration</th><th>Idempotent?</th></tr></thead>
+  <tbody>
+    <tr><td>Baseline simulation</td><td><code>run_simulation</code></td><td>2&ndash;120&nbsp;s</td><td>yes (by run_id)</td></tr>
+    <tr><td>Scenario simulation</td><td><code>run_simulation</code></td><td>2&ndash;120&nbsp;s</td><td>yes</td></tr>
+    <tr><td>Calibration (Stage 1)</td><td><code>run_calibration</code></td><td>2&ndash;10&nbsp;min</td><td>yes</td></tr>
+    <tr><td>Calibration (Stage 2 / full)</td><td><code>run_calibration</code></td><td>15&ndash;60&nbsp;min</td><td>yes</td></tr>
+    <tr><td>Sobol / Morris sensitivity</td><td><code>run_sensitivity</code></td><td>20&ndash;180&nbsp;min</td><td>yes (parallelises by seed)</td></tr>
+    <tr><td>History matching (NROY)</td><td><code>run_hm_wave</code></td><td>30&ndash;240&nbsp;min</td><td>yes per wave</td></tr>
+    <tr><td>Posterior predictive checks</td><td><code>run_ppc</code></td><td>1&ndash;10&nbsp;min</td><td>yes</td></tr>
+  </tbody>
+</table>
+
+<h3>4.4 Progress &amp; cancellation</h3>
+<p>
+  Workers publish a structured progress frame (<code>run_id</code>, <code>phase</code>, <code>iter</code>, <code>loss</code>, <code>eta_s</code>) to a Redis channel on every period/evaluation. The API subscribes and fans out over Server-Sent Events (SSE). Cancellation is cooperative: the API sets <code>cancel:{run_id}=1</code>; the kernel checks the flag at stable boundaries (period end, optimizer iteration) and raises <code>Cancelled</code>.
+</p>
+
+<!-- =============================================== -->
+<h2 id="kernel">5. Unified simulation kernel (DRY)</h2>
+
+<p>
+  We collapse <code>abm_1/</code>, <code>abm_2/</code>, <code>abm_3/</code> into a single dimension-agnostic kernel. The kernel treats &ldquo;brand&rdquo;, &ldquo;region&rdquo;, and &ldquo;product&rdquo; as optional axes of a typed <code>xarray.DataArray</code> (or a plain NumPy array with an explicit axis schema). Variants become <em>configurations</em>, not codebases.
+</p>
+
+<h3>5.1 Kernel contract</h3>
+
+<pre><code class="language-python">@dataclass(frozen=True)
+class KernelConfig:
+    horizon: int
+    time_step: Literal["week", "month"]
+    brands: list[str] | None           # None => single-brand mode
+    regions: list[str] | None          # None => national
+    products: list[str] | None         # None => single product
+    seed: int
+    use_numba: bool = True
+
+@dataclass(frozen=True)
+class KernelInputs:
+    agents: AgentFrame                 # pandera-validated
+    media_spend: SpendFrame            # indexed by (period, brand?, region?, channel)
+    pricing: PriceFrame
+    external_factors: MacroFrame | None
+    frequency_caps: CapFrame
+    creatives: CreativeFrame | None
+    # ... all documented in packages/abm/io/schemas.py
+
+@dataclass(frozen=True)
+class Params:
+    state: StateParams                 # decay_awareness, decay_intent, ...
+    choice: ChoiceParams               # theta_P, theta_price, theta_A, ...
+    loyalty: LoyaltyParams
+    fatigue: FatigueParams             # fixed unless estimated
+    macro_kappa: dict[str, float]
+
+class Kernel(Protocol):
+    def run(self, cfg: KernelConfig, inp: KernelInputs, p: Params,
+            hooks: list[ProgressHook] = (), crn: CRNState | None = None
+            ) -> KernelOutput: ...
+</code></pre>
+
+<p>
+  The variants from the old tree become 30-line adapters:
+</p>
+<pre><code class="language-python"># packages/abm/variants/single.py
+def from_legacy_abm1(data_dir: Path) -> tuple[KernelConfig, KernelInputs, Params]:
+    ...
+    return cfg._replace(brands=None, regions=None), inputs, params
+
+# packages/abm/variants/geo.py
+def from_legacy_abm3(data_dir: Path) -> tuple[KernelConfig, KernelInputs, Params]:
+    ...
+    return cfg._replace(brands=[...], regions=[...]), inputs, params
+</code></pre>
+
+<h3>5.2 Numerical equivalence</h3>
+<p>
+  To protect against regression during consolidation, we add <b>golden-output parity tests</b>: for each legacy variant and every sample dataset, run the old engine and the new kernel with the same seed and assert timeseries agree to within <code>rtol=1e-8</code> for deterministic parts and within simulation noise (&plusmn;1 SE across 100 seeds) for stochastic parts. Parity tests block merging.
+</p>
+
+<h3>5.3 Shared algorithms we consolidate</h3>
+<table>
+  <thead><tr><th>Concern</th><th>Today</th><th>Tomorrow</th></tr></thead>
+  <tbody>
+    <tr><td>Funnel gates</td><td><code>shared/funnel_utils.py</code> called per variant</td><td>Kept; called once inside <code>kernel/state.py</code></td></tr>
+    <tr><td>Exposure &amp; reach-freq jitter</td><td>5 <code>exposure_*.py</code> modules</td><td>Merged into <code>kernel/exposure.py</code> with strategy objects</td></tr>
+    <tr><td>Choice</td><td>Binary logit (ABM-1) + MNL (ABM-2/3) in separate files</td><td>Single MNL; binary is J=1+outside</td></tr>
+    <tr><td>Aggregation (geo, product)</td><td>3 copies</td><td>One reducer that respects the axis schema</td></tr>
+    <tr><td>Parameter names</td><td>Two conventions</td><td>One canonical schema; legacy loader maps old names</td></tr>
+    <tr><td>CRN (common random numbers)</td><td><code>shared/crn.py</code>, partially wired</td><td>First-class; required for gradient-free optimizers</td></tr>
+  </tbody>
+</table>
+
+<!-- =============================================== -->
+<h2 id="smm">6. Current calibration &mdash; Simulated Method of Moments</h2>
+
+<p>
+  The current calibrator in <code>abm_core/calibration/</code> is a Simulated Method of Moments (SMM) estimator with Common Random Numbers &mdash; the code just doesn't label it that way. Naming it correctly matters because the textbook literature on SMM (Hansen 1982; McFadden 1989; Gouri&eacute;roux &amp; Monfort 1996) gives us off-the-shelf improvements for identification, weighting, and specification testing.
+</p>
+
+<h3>6.1 What runs today, expressed in SMM language</h3>
+
+<p>
+  For a parameter vector <b>&theta;</b>, the procedure (1) draws a fixed subsample of agents via <code>adapter.subsample_indices(N, seed+99999)</code>, (2) forward-simulates the ABM at that subsample under seeds <code>cfg.seed + r</code> for replications <em>r</em>=1..R, (3) extracts a vector of moments <b>m<sub>sim</sub>(&theta;)</b>, and (4) minimises a weighted squared distance to observed moments <b>m<sub>obs</sub></b>. The subsample and seed schedule are held constant across &theta; evaluations, so the loss surface is deterministic in &theta; &mdash; this is the CRN half of the estimator.
+</p>
+
+<pre><code>L(&theta;) = (1/R) &middot; &Sigma;<sub>r</sub>  &Sigma;<sub>k</sub>  W[k] &middot; ( ( m_sim<sub>r</sub>(&theta;; k) &minus; m_obs(k) ) / s<sub>k</sub> )&sup2;
+
+W[k]  = block_weight[block(k)] &middot; moment_weight[k]        # objective.py:52&ndash;92
+s<sub>k</sub>    = max( std(obs<sub>k</sub>),  0.5&middot;mean(|obs<sub>k</sub>|),  &epsilon; )           # "robust scale", objective.py:92
+block_weight default = {sales: 1.0, shares: 1.0, funnel: 0.1, other: 0.5}
+</code></pre>
+
+<p>Key files: <code>abm_core/calibration/objective.py</code> (loss), <code>abm_core/calibration/runner.py</code> (stages, replications, determinism check), <code>abm_core/calibration/optimizers.py</code> (CMA-ES in <em>z</em>-space via logit/sigmoid, Optuna TPE, Powell/L-BFGS-B fallback), and each ABM's <code>model/calibration_adapter.py</code> (which defines <code>simulate_and_extract</code> &rarr; the moment vector).</p>
+
+<h3>6.2 Moments currently used</h3>
+
+<table>
+  <thead><tr><th>Block</th><th>Moment</th><th>ABM</th><th>Source</th></tr></thead>
+  <tbody>
+    <tr><td rowspan="3">sales</td><td><code>total_sales[t]</code></td><td>1 / 2 / 3</td><td>engine output aggregated to market</td></tr>
+    <tr><td><code>new_customers[t]</code></td><td>1</td><td>engine output</td></tr>
+    <tr><td><code>sales_by_product[t,p]</code> (optional)</td><td>1 / 2 / 3</td><td>LOB-level sales</td></tr>
+    <tr><td>shares</td><td><code>share[t,j]</code></td><td>2 / 3</td><td>market_sales[j] / &Sigma;<sub>j</sub> market_sales</td></tr>
+    <tr><td rowspan="3">funnel</td><td><code>avg_awareness[t(,j)]</code></td><td>1 / 2 / 3</td><td>mean over agents</td></tr>
+    <tr><td><code>avg_consideration[t(,j)]</code></td><td>1 / 2 / 3</td><td>mean over agents</td></tr>
+    <tr><td><code>avg_intent[t(,j)]</code></td><td>1 / 2 / 3</td><td>mean over agents</td></tr>
+  </tbody>
+</table>
+
+<p>All moments are <em>level</em> and <em>per-period</em>. There are no variance moments, no autocovariances, no cross-moments with covariates (price, spend), and no cohort/tenure moments. Everything is aggregate and contemporaneous.</p>
+
+<h3>6.3 Weight matrix: what we have vs. efficient SMM</h3>
+
+<p>
+  The current weight matrix is <em>diagonal</em> &mdash; it contains per-moment inverse variances and a hand-set block multiplier, but no cross-moment correlations. Efficient SMM uses the inverse of the moment-condition covariance <b>&Omega;</b>, which correctly discounts redundancy between correlated moments.
+</p>
+
+<pre><code>L<sup>*</sup>(&theta;)  =  ( m_sim(&theta;) &minus; m_obs )<sup>&prime;</sup> &middot; W &middot; ( m_sim(&theta;) &minus; m_obs )
+
+current:    W = diag( 1 / s<sub>k</sub><sup>2</sup> ) &middot; diag( block_weight &middot; moment_weight )
+efficient:  W = ( &Omega;&#770; + &lambda;I )<sup>&minus;1</sup>     &larr; proposed
+            &Omega;&#770; estimated by block-bootstrap of observed moments; &lambda; ridge for conditioning
+</code></pre>
+
+<div class="callout">
+  <b>Why this matters.</b> <code>total_sales[t]</code>, <code>new_customers[t]</code>, and per-brand <code>share[t,j]</code> are not independent &mdash; they share the same underlying purchase draws. A diagonal W double-counts them, so whichever block happens to contain more series (funnel has 3 per brand, sales has 2) dominates the fit. An inverse-covariance W removes that accidental weighting.
+</div>
+
+<h3>6.4 Moment selection for identification</h3>
+
+<p>
+  More moments do not guarantee better identification; more <em>informative, non-redundant</em> moments do. We propose a five-step selection procedure, cached per dataset:
+</p>
+
+<ol>
+  <li>
+    <b>Sensitivity screen.</b> Numerically compute the moment Jacobian <b>J<sub>kj</sub> = &part;m<sub>k</sub> / &part;&theta;<sub>j</sub></b> at a reference &theta;<sub>0</sub> by central finite differences on the simulator (using CRN so noise doesn't dominate). Normalise by moment noise <b>&sigma;<sub>k</sub></b> (from R replications under CRN). Drop any moment with <code>max<sub>j</sub> |J<sub>kj</sub>| / &sigma;<sub>k</sub> &lt; &tau;</code> &mdash; such a moment carries no information about any parameter at this &theta;<sub>0</sub>.
+  </li>
+  <li>
+    <b>Rank / singular-value test.</b> Local identification requires <b>J</b> to have full column rank. Report <code>&sigma;<sub>min</sub>(J)</code> and the condition number <code>&sigma;<sub>max</sub>(J) / &sigma;<sub>min</sub>(J)</code>. If <code>&sigma;<sub>min</sub>(J) &lt; 10<sup>&minus;3</sup> &middot; &sigma;<sub>max</sub>(J)</code> at least one parameter is effectively unidentified by this moment set; the right-singular vectors at the small end name the offending parameter combinations (these are the &ldquo;sloppy directions&rdquo; from section 6.3 of the identifiability-first plan below).
+  </li>
+  <li>
+    <b>Redundancy prune.</b> Cluster surviving moments by cosine similarity of their (noise-normalised) Jacobian rows. Keep the highest-SNR representative per cluster. Two moments with row-similarity &gt; 0.95 contribute the same equation twice.
+  </li>
+  <li>
+    <b>Add orthogonal moments by type</b> (table below) until every parameter has at least one moment above the SNR threshold <em>and</em> the Jacobian is well-conditioned. This is where moment <em>design</em> matters, not just moment selection.
+  </li>
+  <li>
+    <b>Second-step reweighting.</b> After a first-stage fit with a diagonal W, estimate <code>&Omega;&#770;</code> by block-bootstrapping observed moments over time, and refit with <code>W = (&Omega;&#770; + &lambda;I)<sup>&minus;1</sup></code>. This is the classical two-step efficient SMM recipe and it typically shrinks parameter standard errors by 20&ndash;50% without any new data.
+  </li>
+</ol>
+
+<h4>Moment taxonomy &mdash; what each family identifies</h4>
+<table>
+  <thead><tr><th>Moment family</th><th>Primarily identifies</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>Levels &mdash; mean sales, mean share</td>
+        <td><code>outside_option_intercept</code>, <code>theta0_brand</code>, <code>baseline_purchase_intercept</code></td>
+        <td>Intercepts shift the logit calibration curve; mean level pins them.</td></tr>
+    <tr><td>First differences &amp; log-returns</td>
+        <td>State decays (<code>decay_awareness</code>, <code>decay_intent</code>, <code>decay_fatigue</code>)</td>
+        <td>Persistence in observables reflects persistence in states.</td></tr>
+    <tr><td>Autocorrelation at lags 1&ndash;4</td>
+        <td>Separates slow from fast decays; <code>consideration_sensitivity</code> vs <code>decay_awareness</code></td>
+        <td>Inflow and decay have distinguishable AC signatures.</td></tr>
+    <tr><td>Cross-moments with price &mdash; Cov(share, price)</td>
+        <td><code>theta_price</code> &mdash; and separates it from <code>theta_P</code></td>
+        <td>Exogenous price variation is the natural instrument for elasticity.</td></tr>
+    <tr><td>Cross-moments with spend &mdash; Cov(share, spend<sub>ch</sub>)</td>
+        <td>Channel &alpha;, <code>theta_A</code></td>
+        <td>Spend variation is the instrument for awareness-&rarr;choice.</td></tr>
+    <tr><td>Variance moments &mdash; Var(share<sub>t</sub>), range(reach<sub>t</sub>)</td>
+        <td>Stochastic components (<code>theta_F</code>, per-channel fatigue)</td>
+        <td>Level moments average them out.</td></tr>
+    <tr><td>Heterogeneity &mdash; share by <em>z</em>-quintile</td>
+        <td><code>consideration_z_weight</code>, <code>theta_z</code></td>
+        <td>Aggregate series cannot distinguish heterogeneity channels.</td></tr>
+    <tr><td>Cohort / recency &mdash; purchase hazard by tenure</td>
+        <td><code>loyalty_gain_per_purchase</code>, <code>loyalty_decay</code>, <code>intent_from_loyalty</code></td>
+        <td>Repeat-purchase signal lives at the cohort level.</td></tr>
+    <tr><td>Switching matrix rows/cols</td>
+        <td><code>theta0</code> contrasts, cross-elasticity</td>
+        <td>Brand-to-brand substitution observed directly.</td></tr>
+    <tr><td>Intervention response &mdash; &Delta;share after promo / blackout</td>
+        <td>Elasticities (<code>theta_price</code>, <code>theta_A</code>) and fatigue</td>
+        <td>Exogenous shocks beat steady-state data for identifying responses.</td></tr>
+  </tbody>
+</table>
+
+<h3>6.5 Over-identification: Hansen&rsquo;s J-test</h3>
+
+<p>Once <code>dim(m) &gt; dim(&theta;)</code> and the efficient W is in place, the minimum of the SMM criterion scaled by sample size is asymptotically &chi;&sup2;:</p>
+
+<pre><code>J = N &middot; L<sup>*</sup>(&theta;&#770;)  &xrArr;  &chi;&sup2;( dim(m) &minus; dim(&theta;) )
+</code></pre>
+
+<p>A significant J rejects the moment conditions <em>jointly</em> &mdash; i.e., no &theta; can simultaneously satisfy all of them. That tells us the problem isn't the optimiser; it's the mechanism or a mis-specified moment. Without the J-test, a bad fit and a mis-specified model are indistinguishable in the current workflow.</p>
+
+<h3>6.6 Jacobian heatmap &mdash; what to ship with every calibration</h3>
+
+<div class="fig">
+  <div id="fig-jac" style="height: 460px;"></div>
+  <div class="cap">Fig. 2 &mdash; Illustrative moment-Jacobian heatmap, entries |&part;m<sub>k</sub>/&part;&theta;<sub>j</sub>|/&sigma;<sub>k</sub>. Bright rows are informative moments; bright columns are well-identified parameters. The dark column for <code>intent_from_loyalty</code> is the tell-tale of weak identification that the current sales+shares+funnel moment set cannot break &mdash; cohort-level repeat-purchase moments would colour it in.</div>
+</div>
+
+<!-- =============================================== -->
+<h2 id="params">7. Parameter catalogue &amp; informative observables</h2>
+
+<p>
+  The sections below list every parameter actually used in the code, its precise role in the state or choice equations, and the observable(s) most likely to identify it. &ldquo;Most informative&rdquo; means: the observable whose moment has the largest <code>|&part;m/&part;&theta;|/&sigma;<sub>m</sub></code> and which is least collinear with moments pinning other parameters. These recommendations follow directly from the structure of the equations below.
+</p>
+
+<h3>7.1 State equations (unified form)</h3>
+
+<pre><code>Per agent i, brand j, period t (collapse j for ABM-1):
+
+A[i,j,t+1]  = (1 &minus; decay_awareness) &middot; A[i,j,t]
+              + &Sigma;<sub>k</sub> &alpha;<sub>k</sub> &middot; &epsilon;<sub>k</sub>( spend[j,k,t] )                                    (awareness)
+
+C[i,j,t]    = consideration_sensitivity &middot; gate( A[i,j,t] &minus; A_gate ) &middot; (1 + z_w &middot; z<sub>i</sub>)
+              &minus; consideration_fatigue_penalty &middot; F[i,j,t]
+              , capped at A[i,j,t]                                                 (consideration)
+
+P[i,j,t+1]  = (1 &minus; decay_intent) &middot; P[i,j,t]
+              + intent_from_consideration &middot; gate( C[i,j,t] &minus; C_gate )
+              + intent_from_loyalty &middot; L[i,j,t]
+              &minus; fatigue_penalty_intent &middot; F[i,j,t]                                  (intent)
+
+F[i,j,t+1]  = (1 &minus; decay_fatigue) &middot; F[i,j,t]
+              + &Sigma;<sub>k</sub> fatigue_per_exposure[k] &middot; raw_spend[j,k,t]                     (fatigue)
+
+L[i,j,t+1]  = (1 &minus; loyalty_decay) &middot; L[i,j,t]
+              + loyalty_gain_per_purchase &middot; 1{ buy[i,j,t] }                        (loyalty)
+</code></pre>
+
+<h4>State-dynamics parameters</h4>
+<table>
+  <thead><tr><th>Parameter</th><th>Bounds</th><th>Role</th><th>Most informative observables</th></tr></thead>
+  <tbody>
+    <tr><td><code>decay_awareness</code></td><td>(0.05, 0.5)</td>
+        <td>Persistence of A between exposures.</td>
+        <td><b>AC(avg_awareness) at lags 1&ndash;4</b>; post-blackout decay of avg_awareness; lag of share response to a spend impulse.</td></tr>
+    <tr><td><code>decay_intent</code></td><td>(0.05, 0.5)</td>
+        <td>Persistence of P.</td>
+        <td><b>AC(avg_intent)</b>; cohort-level time from intent onset to purchase.</td></tr>
+    <tr><td><code>decay_fatigue</code></td><td>(0.05, 0.6)</td>
+        <td>Recovery rate from over-exposure.</td>
+        <td>Curvature of share-vs-spend at high frequency; Var(reach) across saturating periods.</td></tr>
+    <tr><td><code>consideration_sensitivity</code> (&beta;<sub>A</sub>)</td><td>(0.1, 1.5) ABM-1 / (0.2, 1.0) ABM-2/3</td>
+        <td>Conversion of awareness above the gate into consideration.</td>
+        <td>Contemporaneous Cov(avg_awareness, avg_consideration); ratio C/A over time; share response to awareness-focused channels.</td></tr>
+    <tr><td><code>consideration_fatigue_penalty</code></td><td>(0.1, 0.5)</td>
+        <td>Reduction of C under fatigue.</td>
+        <td>Divergence of avg_consideration from its A-only prediction during heavy campaigns.</td></tr>
+    <tr><td><code>intent_from_consideration</code> (&lambda;<sub>C</sub>)</td><td>(0.1, 1.2) / (0.2, 1.0)</td>
+        <td>Flow C &rarr; P.</td>
+        <td><b>Cross-lag Cov(avg_consideration<sub>t</sub>, avg_intent<sub>t+1</sub>)</b>; funnel conversion ratios C&rarr;P.</td></tr>
+    <tr><td><code>intent_from_loyalty</code> (&lambda;<sub>L</sub>)</td><td>(0.05, 0.6)</td>
+        <td>Repeat-purchase reinforcement of P.</td>
+        <td><b>Purchase hazard by tenure</b> (cohort); lag-1 Cov(buy, intent) conditional on a prior buy.</td></tr>
+    <tr><td><code>loyalty_gain_per_purchase</code></td><td>(0.05, 0.5) (fixed today)</td>
+        <td>Increment to L on purchase.</td>
+        <td>Repeat-rate among recent buyers; shift in share persistence after a sustained promo.</td></tr>
+    <tr><td><code>loyalty_decay</code></td><td>(0.05, 0.5) (fixed today)</td>
+        <td>Forgetting of L.</td>
+        <td>Decay of cohort repeat-rate over tenure buckets.</td></tr>
+    <tr><td><code>fatigue_per_exposure[k]</code></td><td>fixed per channel</td>
+        <td>Per-channel F build-up.</td>
+        <td><b>Channel-specific diminishing-returns curves</b>; reach-vs-spend per channel.</td></tr>
+  </tbody>
+</table>
+
+<h3>7.2 Choice utility and choice parameters</h3>
+
+<pre><code>V[i,j,t] = &theta;<sub>P</sub> &middot; P[i,j,t]
+         + &theta;<sub>A</sub> &middot; A[i,j,t]
+         + &theta;<sub>C</sub> &middot; C[i,j,t]
+         + &theta;<sub>price</sub> &middot; price[j,t]
+         + &theta;<sub>attr</sub> &middot; brand_attr[j]
+         + &theta;<sub>F</sub> &middot; F[i,j,t]
+         + &theta;<sub>0</sub>[j]                          (brand intercept, fixed from CSV)
+         + &theta;<sub>perc_util</sub> &middot; PERC[i,j,t]       (optional Level-2)
+         + utility_shift( external_factors_geo )
+         + baseline_purchase_intercept
+
+ABM-1:   binary    P(buy)   = &sigma;( V &minus; outside_option_intercept )
+ABM-2/3: MNL       P(buy=j) = softmax<sub>j</sub>( V[&middot;,j,t] ),  outside option V[0] = 0
+</code></pre>
+
+<table>
+  <thead><tr><th>Parameter</th><th>Bounds</th><th>Role</th><th>Most informative observables</th></tr></thead>
+  <tbody>
+    <tr><td><code>theta_P</code></td><td>(0.5, 2.5) / ABM-1: <code>intent_to_choice_sensitivity</code> (0.5, 3.0)</td>
+        <td>Dominant intent &rarr; choice weight.</td>
+        <td><b>Cross-lag Cov(avg_intent<sub>t</sub>, share<sub>t</sub>)</b>; slope of share on avg_intent per brand; share impulse response to media (jointly with &theta;<sub>A</sub>).</td></tr>
+    <tr><td><code>theta_A</code>, <code>theta_C</code></td><td>(0.0, 1.0)</td>
+        <td>Direct effects of A, C in utility beyond their flow through P.</td>
+        <td>Share response <em>immediately</em> after a spend impulse (before P moves); residual share variance not explained by P.</td></tr>
+    <tr><td><code>theta_price</code></td><td>(&minus;1.5, &minus;0.1) / ABM-1: <code>price_sensitivity_global</code> (&minus;2.0, &minus;0.1)</td>
+        <td>Price elasticity.</td>
+        <td><b>Cov(share, price)</b> over periods with price variation; cross-brand substitution to a price-cut brand; promo uplifts.</td></tr>
+    <tr><td><code>theta_attr</code></td><td>(0.0, 1.0)</td>
+        <td>Coefficient on fixed brand attribute.</td>
+        <td>Cross-brand share differences; usually weakly identified unless <code>brand_attr[j]</code> has meaningful dispersion independent of <code>&theta;<sub>0</sub>[j]</code> &mdash; consider fixing.</td></tr>
+    <tr><td><code>theta_F</code></td><td>(0.0, 1.0)</td>
+        <td>Direct disutility of fatigue.</td>
+        <td>Late-campaign share drop; interaction of share with cumulative GRP; Var(share) under saturating spend.</td></tr>
+    <tr><td><code>theta0_brand</code></td><td>fixed from CSV</td>
+        <td>Brand intercept absorbing all unmodelled heterogeneity per brand.</td>
+        <td>Mean share per brand. Pin once to long-run average, then hold constant &mdash; the most common source of equifinality is letting <code>&theta;<sub>0</sub></code> trade off against state dynamics.</td></tr>
+    <tr><td><code>outside_option_intercept</code> (ABM-1)</td><td>(&minus;6.0, &minus;1.0)</td>
+        <td>Overall purchase base rate.</td>
+        <td>Mean total_sales; category penetration.</td></tr>
+    <tr><td><code>baseline_purchase_intercept</code></td><td>(&minus;8.0, 2.0) ABM-1 / fixed ABM-2/3</td>
+        <td>Residual choice scale.</td>
+        <td>Nearly collinear with <code>outside_option_intercept</code> / <code>&theta;<sub>0</sub></code> &mdash; recommend fix or jointly reparameterise (sloppy direction).</td></tr>
+  </tbody>
+</table>
+
+<h3>7.3 Macro / external-factor sensitivities</h3>
+
+<pre><code>consideration_scale<sub>t</sub> &times;= 1 + &Sigma;<sub>c</sub> &kappa;<sub>c</sub> &middot; ( factor<sub>c</sub>[t] &minus; 1 )
+utility_shift<sub>t</sub>       +=     &Sigma;<sub>c</sub> &kappa;&#771;<sub>c</sub> &middot;   factor<sub>c</sub>[t]
+</code></pre>
+
+<table>
+  <thead><tr><th>Parameter</th><th>Role</th><th>Most informative observables</th></tr></thead>
+  <tbody>
+    <tr><td><code>kappa_seasonality</code></td>
+        <td>Seasonality multiplier on C.</td>
+        <td>Period-of-year residual of share after spend controls; seasonal decomposition of total_sales.</td></tr>
+    <tr><td><code>kappa_cpi_pressure</code>, <code>kappa_unemployment</code></td>
+        <td>Macroeconomic drag.</td>
+        <td>Regression of sales on CPI / UR with spend controls; <b>cross-region variation in shares vs. regional macro (ABM-3)</b> &mdash; the strongest natural experiment available.</td></tr>
+    <tr><td><code>kappa_category_trend</code></td>
+        <td>Latent category growth.</td>
+        <td>Year-on-year total_sales growth unexplained by spend.</td></tr>
+  </tbody>
+</table>
+
+<h3>7.4 Perception (Level-2, optional)</h3>
+
+<table>
+  <thead><tr><th>Parameter</th><th>Bounds</th><th>Role</th><th>Most informative observables</th></tr></thead>
+  <tbody>
+    <tr><td><code>perception_exposure_lift</code></td><td>(0.001, 0.1)</td><td>Exposure &rarr; perception state.</td>
+        <td>Only identifiable with <b>survey perception data</b>: regression of perception on cumulative exposure.</td></tr>
+    <tr><td><code>rho_perc</code></td><td>(0.7, 0.99)</td><td>Perception persistence.</td>
+        <td>AC of perception survey panel.</td></tr>
+    <tr><td><code>theta_perc_util</code></td><td>(0.0, 1.0)</td><td>Perception &rarr; utility.</td>
+        <td>Share variance unexplained by P/A/C; cross-brand share gaps at similar funnel states.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <b>Perception without survey data is dangerous.</b> Enabling Level-2 adds four parameters whose trajectories are only indirectly observable through funnel and share. Without a survey anchor these parameters are effectively guaranteed to trade off against <code>decay_awareness</code> and <code>consideration_sensitivity</code>. We recommend gating Level-2 parameters on the presence of perception-survey targets in the dataset; otherwise fix them from priors.
+</div>
+
+<h3>7.5 Parameter &harr; observable map</h3>
+
+<p>The diagram summarises the primary identification channel for each parameter. Thin edges (secondary effects, known collinearities) are omitted. Read it as &ldquo;if you want to move parameter <em>P</em>, the moment you need in the dataset is <em>O</em>.&rdquo;</p>
+
+<div class="mermaid">
+flowchart LR
+  subgraph PARM[Parameters]
+    pDA[decay_awareness]
+    pDI[decay_intent]
+    pDF[decay_fatigue]
+    pCS[consideration_sensitivity]
+    pLC[intent_from_consideration]
+    pLL[intent_from_loyalty]
+    pTP[theta_P]
+    pTA[theta_A / theta_C]
+    pTPR[theta_price]
+    pTF[theta_F]
+    pOO[outside_option_intercept]
+    pT0[theta0_brand]
+    pLG[loyalty_gain / loyalty_decay]
+    pFE["fatigue_per_exposure[k]"]
+    pK[kappa_macro]
+    pPerc[perception_*]
+  end
+  subgraph OBS[Observables / moments]
+    oAW[AC of avg_awareness]
+    oIN[AC of avg_intent]
+    oIMP[impulse response of share to spend]
+    oCV[contemporaneous Cov A,C,P]
+    oCL[cross-lag Cov C -to- P]
+    oCH[purchase hazard by tenure]
+    oCSP[Cov share , price]
+    oSAT[diminishing-returns curve per channel]
+    oMEAN[mean share per brand]
+    oTOT[mean total_sales]
+    oSW[brand-switching matrix]
+    oSEAS[seasonal residuals]
+    oMAC[cross-region vs. macro]
+    oCOH[cohort repeat-rate]
+    oSURV[perception survey]
+  end
+  pDA --> oAW
+  pDA --> oIMP
+  pDI --> oIN
+  pDI --> oCL
+  pDF --> oSAT
+  pCS --> oCV
+  pLC --> oCL
+  pLL --> oCH
+  pTP --> oCL
+  pTP --> oIMP
+  pTA --> oIMP
+  pTPR --> oCSP
+  pTF --> oSAT
+  pOO --> oTOT
+  pT0 --> oMEAN
+  pT0 --> oSW
+  pLG --> oCOH
+  pLG --> oSW
+  pFE --> oSAT
+  pK --> oSEAS
+  pK --> oMAC
+  pPerc --> oSURV
+</div>
+
+<div class="callout ok">
+  <b>How this feeds the migration.</b> Section 8 describes the identifiability-first calibration workflow that consumes exactly this map: it compiles required moments from the available dataset, reports which parameters the dataset can pin, and flags the rest for fixing from priors or for collection of additional observables.
+</div>
+
+<!-- =============================================== -->
+<h2 id="critique">8. Critique of the ABM design &amp; alternative latent-factor structures</h2>
+
+<p>
+  The model described in <code>ABM.pdf</code> (the original handwritten derivation, pp.&nbsp;1&ndash;13, and the typed-up &ldquo;Technical Methods&rdquo; doc, pp.&nbsp;14&ndash;65) is internally consistent and well-motivated as a structural marketing-funnel model. Two issues nonetheless deserve direct discussion before the platform is rebuilt around it: (a) the latent-factor structure carries more degrees of freedom than the typical observed dataset can identify, and (b) several mechanisms route the same effect through multiple parameters, creating predictable equifinality. This section names each issue, sketches what to do about it, and outlines simpler alternative structures for the latent factors.
+</p>
+
+<h3>8.1 What the PDF actually specifies (recap)</h3>
+
+<p>The model has, per agent <em>i</em> (and per brand <em>j</em> in ABM-2/3):</p>
+
+<pre><code>State vector S<sub>i(j)t</sub> = ( A , C , P , F , L )    [optionally + PERC]
+  A : awareness   (continuous, &ge;0, often clipped to [0,1])    PDF p.4, &sect;5
+  C : consideration  (in [0,1])                                  PDF p.4
+  P : purchase intent (continuous)                               PDF p.4
+  F : fatigue / saturation (in [0,1])                            PDF p.5
+  L : loyalty / habit (&ge;0)                                    PDF p.5
+
+Recurrences (PDF &sect;7, pp.&nbsp;5&ndash;8):
+  A<sub>t+1</sub> = (1&minus;&delta;<sub>A</sub>) A<sub>t</sub> + &Sigma;<sub>k</sub> &alpha;<sub>k</sub> x<sub>t</sub><sup>(k)</sup>  &minus;  &gamma;<sub>A</sub> F<sub>t</sub>
+  F<sub>t+1</sub> = min( 1, (1&minus;&delta;<sub>F</sub>) F<sub>t</sub> + &Sigma;<sub>k</sub> &phi;<sub>k</sub> x<sub>t</sub><sup>(k)</sup> )
+  C<sub>t</sub>   = &sigma;( &beta;<sub>A</sub> A<sub>t</sub> + &beta;<sub>z</sub><sup>T</sup> z<sub>i</sub> )                          # NB: function of A, not a state
+  P<sub>t+1</sub> = (1&minus;&delta;<sub>P</sub>) P<sub>t</sub> + &lambda;<sub>C</sub> C<sub>t</sub> + &lambda;<sub>L</sub> L<sub>t</sub> &minus; &lambda;<sub>F</sub> F<sub>t</sub> + &Sigma;<sub>k&isin;K<sub>perf</sub></sub> &rho;<sub>k</sub> x<sub>t</sub><sup>(k)</sup>
+  L<sub>t+1</sub> = (1&minus;&delta;<sub>L</sub>) L<sub>t</sub> + &eta; y<sub>i,t</sub>
+
+Choice (PDF &sect;8, p.&nbsp;8):
+  V<sub>i,t</sub> = &theta;<sub>P</sub> P<sub>i,t</sub>  &minus; &theta;<sub>price</sub> price<sub>t</sub>  &minus; &theta;<sub>F</sub><sup>(U)</sup> F<sub>i,t</sub>  + &theta;<sub>z</sub><sup>T</sup> z<sub>i</sub>
+  P(buy) = &sigma;(V<sub>i,t</sub>)                                # ABM-1
+  P(buy=j) &prop; exp(V<sub>i,j,t</sub>)                            # ABM-2/3, MNL via iid Gumbel
+</code></pre>
+
+<div class="callout">
+  <b>The PDF&rsquo;s own identification claim</b> (Tech&nbsp;Methods, p.&nbsp;40, ABM-1 calibration): &ldquo;<em>Sales and funnel moment fit provide information on the relative importance of awareness decay, consideration, intent, and the mapping from intent to choice. The intercept and price coefficient are identified from the level and responsiveness of purchase to price in the data. Bounds and the use of penalty terms impose <u>soft</u> identification.</em>&rdquo; That last sentence is the honest admission this section starts from: the model is identified by box constraints, not by the data.
+</div>
+
+<h3>8.2 Where the design over-parameterises</h3>
+
+<table>
+  <thead><tr><th>#</th><th>Issue</th><th>Why it matters</th></tr></thead>
+  <tbody>
+    <tr><td>1</td>
+        <td><b>Five latent states inferred from one to three observed series.</b> ABM-1 fits sales (1 series) and optionally funnel means (3 series). ABM-2/3 fits brand shares (J series) plus optional per-brand funnel. Five latent dimensions per agent need at least that many independent observable signatures to be jointly identified.</td>
+        <td>Without independent moments per state dimension, posterior mass concentrates on a low-dimensional manifold &mdash; the textbook signature of a sloppy model.</td></tr>
+    <tr><td>2</td>
+        <td><b>Fatigue is triple-counted.</b> F enters: (i) awareness as <code>&minus;&gamma;<sub>A</sub> F</code> (p.&nbsp;5), (ii) intent as <code>&minus;&lambda;<sub>F</sub> F</code> (p.&nbsp;7), and (iii) utility directly as <code>&minus;&theta;<sub>F</sub><sup>(U)</sup> F</code> (p.&nbsp;8).</td>
+        <td>The three coefficients trade off freely &mdash; only their sum is identified by aggregate share. Classic equifinality cluster.</td></tr>
+    <tr><td>3</td>
+        <td><b>Awareness influences choice through two parallel paths</b>: A &rarr; C &rarr; P &rarr; V<sub>via &theta;<sub>P</sub></sub>, <em>and</em> directly via <code>&theta;<sub>A</sub></code> in the implementation (and via <code>&theta;<sub>C</sub></code>).</td>
+        <td><code>&theta;<sub>A</sub></code>, <code>&theta;<sub>C</sub></code>, <code>&theta;<sub>P</sub></code> are linearly dependent in the absence of intervention data that moves only one of A, C, P at a time.</td></tr>
+    <tr><td>4</td>
+        <td><b>Consideration is not a state in the PDF</b> (<code>C<sub>t</sub> = &sigma;(&beta;<sub>A</sub> A<sub>t</sub> + &beta;<sub>z</sub><sup>T</sup> z<sub>i</sub>)</code>, p.&nbsp;7), but the codebase carries a <code>decay_consideration</code>-flavoured update with its own gating threshold and z-weight.</td>
+        <td>Either it is a state (then it deserves its own decay parameter) or it is a function (then the gate and the decay are spurious). The implementation has both, so neither is identified.</td></tr>
+    <tr><td>5</td>
+        <td><b>Loyalty L and intent P are autoregressive twins.</b> Both are agent-level AR(1) stocks. L is reinforced by purchase; P is reinforced by L. From sales alone, the data sees only the sum of their effects on choice.</td>
+        <td>(<code>&lambda;<sub>L</sub></code>, <code>&eta;</code>, <code>&delta;<sub>L</sub></code>, <code>&delta;<sub>P</sub></code>) inhabit a four-dimensional family of equivalent fits unless cohort-level repeat-purchase data is added.</td></tr>
+    <tr><td>6</td>
+        <td><b>Per-(brand &times; channel) lift &alpha;<sub>jk</sub>.</b> ABM-2/3 (PDF p.&nbsp;11) gives each brand its own awareness lift per channel &mdash; <em>J&middot;K</em> parameters identified from <em>J</em> share series.</td>
+        <td>For J=5 brands and K=4 channels that is 20 free parameters identified from 5 observed time-series. The optimiser will fit them; the world will not.</td></tr>
+    <tr><td>7</td>
+        <td><b>The outside-option intercept is fragile.</b> In MNL with shares-only data, V<sub>0</sub> is identified solely by mean category penetration; tiny changes in the share denominator move it a lot. This is a known classical problem with logit demand.</td>
+        <td>Counterfactuals that move category penetration (e.g., new entrant) are unreliable.</td></tr>
+    <tr><td>8</td>
+        <td><b>Hard fatigue clip <code>min(1, &middot;)</code></b> (PDF p.&nbsp;5) creates a non-differentiable kink.</td>
+        <td>Gradient-based optimisers see a discontinuity; CMA-ES sees a flat region above saturation. Both routes invite local minima.</td></tr>
+    <tr><td>9</td>
+        <td><b>State noise is absent.</b> All randomness lives in the choice draw (Gumbel) and exposure draw (Poisson). Two agents with identical traits z<sub>i</sub> evolve identically up to exposure noise.</td>
+        <td>The variance moments that should pin stochastic parameters (cf. &sect;6.4) collapse to deterministic functions of the inputs &mdash; fewer moments are usable for identification than the schema suggests.</td></tr>
+    <tr><td>10</td>
+        <td><b>&ldquo;Soft identification by bounds&rdquo;</b> is acknowledged in the PDF (p.&nbsp;40).</td>
+        <td>Means: counterfactual conclusions inherit whatever you put in the bounds. Bounds therefore become an assumption, not a default.</td></tr>
+  </tbody>
+</table>
+
+<div class="fig">
+  <div id="fig-paramcount" style="height: 420px;"></div>
+  <div class="cap">Fig. 3 &mdash; Parameter count vs. independent observed series, by model variant. The ratio (parameters / series) is the rough &ldquo;moments per parameter&rdquo; budget; SMM identification typically requires &ge; 1, ideally &gt; 2. The current ABM-2/3 design sits well below that threshold under standard target schemas.</div>
+</div>
+
+<h3>8.3 Alternative structures for the latent factors</h3>
+
+<p>Five options, ordered by how aggressive a redesign each implies. They are not mutually exclusive &mdash; B and E in particular layer onto the existing structure.</p>
+
+<div class="mermaid">
+flowchart LR
+  subgraph CUR[A. Current 5-state]
+    cA[A]:::st --&gt; cC[C]:::st --&gt; cP[P]:::st --&gt; cY[buy]
+    cF[F]:::st --&gt; cA
+    cF --&gt; cP
+    cF --&gt; cY
+    cY --&gt; cL[L]:::st --&gt; cP
+  end
+  subgraph HMM[B. HMM funnel - 4 states]
+    h1((Unaware)) -- exposure --&gt; h2((Aware))
+    h2 -- exposure / prior buy --&gt; h3((Considering))
+    h3 -- exposure / price --&gt; h4((Intending))
+    h4 -- choice --&gt; hY[buy]
+    h4 -- &delta; --&gt; h2
+  end
+  subgraph GW[C. Single goodwill stock]
+    gG[G stock]:::st --&gt; gY[buy]
+    gE[exposure] --&gt; gG
+    gY --&gt; gG
+    gP[price] --&gt; gY
+  end
+  subgraph LC[D. Latent-class MNL]
+    lZ[class c in 1..C]:::st --&gt; lV[V c brand]
+    lA[A]:::st --&gt; lV
+    lV --&gt; lY[buy]
+  end
+  subgraph BLP[E. Aggregate BLP demand + agent layer for CFs]
+    bM[market shares]:::st --&gt; bD[BLP demand]
+    bD --&gt; bCF[counterfactual]
+    bAg[agent ABM] --&gt; bCF
+  end
+  classDef st fill:#eef4ff,stroke:#0b5fff;
+</div>
+
+<h4>Option A &mdash; Discrete-state HMM funnel</h4>
+<p>Replace the continuous A&ndash;C&ndash;P trio with a hidden Markov model on a discrete funnel: <em>z</em> &isin; {<code>Unaware</code>, <code>Aware</code>, <code>Considering</code>, <code>Intending</code>}. Transitions <code>P(z<sub>t+1</sub> | z<sub>t</sub>, x<sub>t</sub>, z<sub>i</sub>)</code> are multinomial logit functions of exposure and traits. F and L survive as scalar covariates of the transition probabilities.</p>
+<ul>
+  <li><b>Pros.</b> Maps directly to survey funnel data (which is reported in discrete bands anyway). Transition matrices are well-understood &mdash; identification theory and EM/Baum-Welch estimators are off-the-shelf. Parameter count drops sharply (4-state HMM with K channels and d traits is ~4&middot;3&middot;(K+d) transition logit weights, vs. the current ~10 per agent for state dynamics).</li>
+  <li><b>Cons.</b> Loses the continuous &ldquo;intent strength&rdquo; convenient for utility entry; needs softening (e.g., V<sub>i,t</sub> = &theta;<sub>P</sub> Pr(z<sub>t</sub>=Intending | history)). Discontinuous responses to small exposure changes.</li>
+  <li><b>When to pick.</b> If survey funnel data is available, this is the principled choice.</li>
+</ul>
+
+<h4>Option B &mdash; Bayesian state-space with shrinkage priors</h4>
+<p>Keep the continuous state recurrences exactly as in the PDF, but estimate them under a Bayesian model with sparsity-inducing priors (horseshoe for state-coupling parameters, half-normal for decays). Posterior shrinks weakly-identified parameters toward zero.</p>
+<ul>
+  <li><b>Pros.</b> Minimal change to the model; immediate equifinality reduction; posterior reports identification automatically (any parameter whose marginal stays at the prior is unidentified, no further test needed). Implementable with NumPyro / PyMC; interoperable with the existing simulator via SMC-ABC if direct likelihood is too costly.</li>
+  <li><b>Cons.</b> Adds Bayesian compute (10&times; CMA-ES) and a dependency. Requires honest priors &mdash; garbage priors &rarr; garbage posteriors.</li>
+  <li><b>When to pick.</b> If the model structure is considered correct and only the estimation needs hardening.</li>
+</ul>
+
+<h4>Option C &mdash; Single-state goodwill stock (Nerlove&ndash;Arrow baseline)</h4>
+<p>Collapse (A, C, P, L) into one stock G:</p>
+<pre><code>G<sub>i,t+1</sub> = (1 &minus; &delta;) G<sub>i,t</sub> + &Sigma;<sub>k</sub> &alpha;<sub>k</sub> x<sub>t</sub><sup>(k)</sup> + &eta; y<sub>i,t</sub>
+V<sub>i,t</sub>   = &theta; G<sub>i,t</sub> &minus; &theta;<sub>price</sub> price<sub>t</sub> + &theta;<sub>z</sub><sup>T</sup> z<sub>i</sub>
+</code></pre>
+<ul>
+  <li><b>Pros.</b> The benchmark from marketing-mix modelling. Two parameters (&delta;, &theta;) plus channel &alpha;<sub>k</sub> &mdash; identified from any reasonable data. Serves as a <em>predictive ceiling check</em>: if it fits as well as the 5-state model, the extra states are not earning their parameters.</li>
+  <li><b>Cons.</b> Loses the funnel-shape interpretability that stakeholders ask for.</li>
+  <li><b>When to pick.</b> Always &mdash; build it as the null model in the validation suite, not as the production model.</li>
+</ul>
+
+<h4>Option D &mdash; Latent-class MNL replacing continuous z heterogeneity</h4>
+<p>Discretise agent heterogeneity into <em>C</em> latent classes (segments), each with its own choice coefficients. This is well-identified theory in discrete-choice econometrics (Train 2009) and integrates cleanly with the existing funnel states.</p>
+<ul>
+  <li><b>Pros.</b> Replaces ~<em>d</em> continuous heterogeneity weights with a small number of class&ndash;coefficient sets that are easier to identify and easier to communicate (&ldquo;Class 3 = young price-sensitive&rdquo;). Posterior class-membership probabilities are themselves a useful output.</li>
+  <li><b>Cons.</b> Need to choose <em>C</em>; standard tool is BIC sweep.</li>
+</ul>
+
+<h4>Option E &mdash; Hybrid BLP-style aggregate demand + agent layer for counterfactuals only</h4>
+<p>Use a BLP-style logit demand model on the aggregate share series for fitting, and use the ABM only for counterfactuals where heterogeneity actually matters (frequency caps, demographic targeting). The two share parameters (&theta;<sub>price</sub>, brand intercepts) but the agent layer is not asked to fit shares.</p>
+<ul>
+  <li><b>Pros.</b> Aggregate shares get IV-based identification of price elasticity (Berry/Levinsohn/Pakes 1995) which the agent-level fit cannot supply. ABM only runs when its complexity is paying for itself.</li>
+  <li><b>Cons.</b> Two estimators; need to keep them coherent (price coefficient must agree).</li>
+  <li><b>When to pick.</b> If the realistic use cases are a small set of CFs with demographic asymmetry &mdash; not weekly forecasting.</li>
+</ul>
+
+<h4>Option F &mdash; Neural state-space (latent ODE / RNN)</h4>
+<p>Replace the hand-specified state recurrences with a small RNN cell <code>f<sub>&phi;</sub>(s<sub>t</sub>, x<sub>t</sub>, z<sub>i</sub>)</code> &rarr; <code>s<sub>t+1</sub></code> and a linear &rarr; logit decoder.</p>
+<ul>
+  <li><b>Pros.</b> Flexibility without privileging the (A, C, P, F, L) story. Better predictive fit on noisy data.</li>
+  <li><b>Cons.</b> Loses interpretability of named states &mdash; the whole reason marketing teams asked for an ABM. Counterfactuals over interventions the network never saw are speculative.</li>
+  <li><b>When to pick.</b> As an upper bound on predictive accuracy in the validation suite, not as a production model for counterfactual decisions.</li>
+</ul>
+
+<h3>8.4 Concrete simplifications that keep the existing structure</h3>
+
+<p>If a full redesign is out of scope, the following eight changes are the highest-leverage trims to the model in the PDF. All are reversible behind a config flag and all reduce known equifinality.</p>
+
+<table>
+  <thead><tr><th>#</th><th>Simplification</th><th>What it removes</th><th>Net parameter change</th></tr></thead>
+  <tbody>
+    <tr><td>S1</td><td>Drop direct <code>&theta;<sub>F</sub><sup>(U)</sup></code> from utility; keep F in awareness/intent only.</td><td>Triple-counting of fatigue (issue #2).</td><td>&minus;1 per ABM</td></tr>
+    <tr><td>S2</td><td>Make C a deterministic function (<code>C = &sigma;(&beta;<sub>A</sub> A + &beta;<sub>z</sub><sup>T</sup> z)</code>) per the PDF, not a separate state. Drop <code>decay_consideration</code> and the consideration gate.</td><td>Phantom state (issue #4); two free parameters.</td><td>&minus;2 per ABM</td></tr>
+    <tr><td>S3</td><td>Tie loyalty decay to intent decay: <code>&delta;<sub>L</sub> = c &middot; &delta;<sub>P</sub></code> with <em>c</em> fixed (e.g., 1.0 or estimated <em>once</em> from cohort data).</td><td>L/P twin degeneracy (issue #5).</td><td>&minus;1 per ABM</td></tr>
+    <tr><td>S4</td><td>Channel-pooled lift in ABM-2/3: <code>&alpha;<sub>jk</sub> = &alpha;<sub>k</sub> &middot; m<sub>j</sub></code>.</td><td>J&middot;K &rarr; J+K (issue #6).</td><td>&minus;(J&middot;K &minus; J &minus; K) in ABM-2/3</td></tr>
+    <tr><td>S5</td><td>Soft fatigue saturation: <code>F<sub>t+1</sub> = (1&minus;&delta;<sub>F</sub>) F + (1&minus;F) &middot; &Sigma; &phi;<sub>k</sub> x</code> (logistic-style, naturally bounded in [0,1)).</td><td>Hard kink (issue #8); smooth gradients for the optimiser.</td><td>0; better-conditioned</td></tr>
+    <tr><td>S6</td><td>Eliminate <code>baseline_purchase_intercept</code>; collinear with <code>outside_option_intercept</code> and <code>&theta;<sub>0,brand</sub></code>.</td><td>Redundant intercept.</td><td>&minus;1 per ABM</td></tr>
+    <tr><td>S7</td><td>One macro lag (lag-0) unless data is sub-monthly; remove multi-lag <code>&kappa;</code>.</td><td>Multi-lag macro &kappa; (often unidentified).</td><td>&minus;(L&minus;1) &middot; (#macro vars)</td></tr>
+    <tr><td>S8</td><td>Drop hand-coded funnel gates in the engine (<code>A_gate</code>, <code>C_gate</code>); let the MNL softmax handle low-intent suppression naturally.</td><td>Implicit thresholds that interact with decays in unidentified ways.</td><td>&minus;2 per ABM</td></tr>
+  </tbody>
+</table>
+
+<div class="callout ok">
+  <b>Net effect.</b> Applying S1&ndash;S8 trims roughly 7&ndash;10 parameters per agent (and removes ~(J&middot;K &minus; J &minus; K) from ABM-2/3) without touching what the model is conceptually about. The residual model has one path each for awareness, intent, fatigue, and loyalty &mdash; the &ldquo;sloppy direction&rdquo; eigenvectors from &sect;9.3 should shrink visibly after these changes.
+</div>
+
+<h3>8.5 Recommended next experiment: a model-comparison study</h3>
+
+<p>Before committing to a redesign, run a structured comparison &mdash; cheap, ~1 worker-day &mdash; across the candidate latent-factor structures on the existing target data:</p>
+
+<ol>
+  <li><b>Variants:</b> (a) current 5-state; (b) current + simplifications S1&ndash;S8; (c) HMM funnel; (d) single-state goodwill (null); (e) latent-class MNL on top of the simplified state-space.</li>
+  <li><b>Train on a holdout-respecting split.</b> Fit each variant on periods <em>1&hellip;T&minus;h</em>, predict <em>T&minus;h+1&hellip;T</em>.</li>
+  <li><b>Score:</b> holdout log-loss; coverage of 50%/90% PPI (cf. &sect;11); counterfactual stability across the NROY (cf. &sect;10); BIC for parameter parsimony.</li>
+  <li><b>Decision rule.</b> If (b) matches (a) to within prediction noise and the null (d) is &lt; 1.5&times; worse than (a) on holdout log-loss, the extra states in (a) are not earning their parameters and we ship (b). If the HMM (c) wins, plan a deeper refactor in P5 of the migration.</li>
+</ol>
+
+<div class="callout warn">
+  <b>This is not a refactor recommendation in disguise.</b> The simplifications in &sect;8.4 should improve identification regardless; the alternatives in &sect;8.3 should be tried because the headline question &mdash; &ldquo;is this ABM counterfactually accurate?&rdquo; &mdash; cannot be answered yes for a model whose own designer says identification is &ldquo;soft&rdquo;. The right comparison is empirical: which of these structures, on this data, gives stable counterfactuals?
+</div>
+
+<!-- =============================================== -->
+<h2 id="obs">9. Observation model (mixed-frequency &amp; survey noise)</h2>
+
+<p>
+  The calibration in &sect;6 implicitly assumes every observed moment is a clean, same-cadence, exact measurement of the simulator&rsquo;s latent quantity. In practice, the three target families arrive with different cadences and different noise structures:
+</p>
+
+<ul>
+  <li><b>Sales / shares</b> come from POS / scanner at weekly cadence; noise is small (category + measurement) but non-zero.</li>
+  <li><b>Awareness, consideration, intent</b> come from a <em>weekly consumer survey of a small panel</em> &mdash; typically 200&ndash;2000 respondents per market, split across brands. That is not a population mean; it is a sample mean with sampling variance that <em>depends on the panel size that week</em>.</li>
+  <li><b>Macro factors</b> (CPI, unemployment, seasonality indices) arrive <em>monthly</em>, while spend, price, and the simulation itself run <em>weekly</em>.</li>
+</ul>
+
+<p>Ignoring this mismatch is not a rounding error &mdash; it biases the identification story:</p>
+
+<ul>
+  <li>Funnel moments from a 200-respondent panel are <em>noisier</em> than sales; weighting them equally to sales (the current default; <code>block_weights&nbsp;= {funnel: 0.1}</code> is a crude proxy) either over-fits survey noise or discards real signal, and never adapts to weeks where the panel size is small.</li>
+  <li>Monthly macro compared against a weekly-aggregated simulator is a temporal-alignment bug waiting to happen. Today the simulator interpolates or repeats monthly macro across weeks, which misses within-month structure and biases <code>&kappa;</code> estimates.</li>
+  <li>Surveys rarely cover the full population &mdash; the panel is almost always younger / more online than the buyer base. Without a weight correction, survey moments identify parameters for <em>the panel</em>, not <em>the market</em>.</li>
+</ul>
+
+<p>
+  We fix this by splitting the calibration target into two layers: the <b>state-space model</b> (what the kernel simulates for latent agents) and the <b>observation model</b> (how those latents become the numbers we actually see in the data).
+</p>
+
+<h3>9.1 Generic form</h3>
+
+<pre><code>State:         s<sub>t</sub>  = f( s<sub>t-1</sub>,  x<sub>t</sub>,  z,  &theta; )                          # kernel (&sect;5)
+Observation:   y<sub>t</sub><sup>obs</sup> = g<sub>y</sub>( s<sub>t</sub>,  &psi;<sub>y</sub>,  &epsilon;<sub>t</sub><sup>obs</sup> )                 # this section
+
+&theta;   = structural parameters (&sect;7)
+&psi;<sub>y</sub>  = observation parameters (panel size, survey bias, macro alignment weights)
+&epsilon;<sub>t</sub><sup>obs</sup> = observation noise whose distribution is known or estimated
+</code></pre>
+
+<p>
+  The SMM loss then uses an observation-model-derived variance in the weight &mdash; this is precisely the efficient-SMM <code>W = (&Omega;&#770; + &lambda;I)<sup>-1</sup></code> recipe from &sect;6.3, but with <b>&Omega;</b> now derived analytically per observation rather than bootstrapped. For the survey blocks we get the right weights for free.
+</p>
+
+<h3>9.2 Observation equations per target</h3>
+
+<table>
+  <thead>
+    <tr><th>Target</th><th>Native cadence</th><th>Source</th><th>Observation equation</th><th>Per-period variance</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>total_sales[t]</code>, <code>brand_sales[t,j]</code></td>
+      <td>weekly</td><td>POS / scanner</td>
+      <td>y<sub>t</sub> = N&middot;&pi;<sub>j,t</sub><sup>sim</sup>&middot;u<sub>t</sub>, log&thinsp;u<sub>t</sub>&nbsp;~&nbsp;N(0, &sigma;<sub>y</sub><sup>2</sup>)</td>
+      <td>&sigma;<sub>y</sub><sup>2</sup> small, estimated from residuals; include weekly category volatility.</td>
+    </tr>
+    <tr>
+      <td><code>brand_share[t,j]</code></td>
+      <td>weekly</td><td>POS / scanner</td>
+      <td>logit(s<sub>j,t</sub>) = logit(s<sub>j,t</sub><sup>sim</sup>) + &epsilon;<sub>t</sub></td>
+      <td>Logit-normal keeps shares in (0,1) and linearises for weighting.</td>
+    </tr>
+    <tr>
+      <td><code>avg_awareness[t (,j)]</code>, <code>avg_consideration[t (,j)]</code>, <code>avg_intent[t (,j)]</code></td>
+      <td>weekly</td><td><b>Consumer survey panel of size n<sub>t</sub><sup>srv</sup></b></td>
+      <td>y<sub>t</sub><sup>srv</sup>&nbsp;~&nbsp;Binomial( n<sub>t</sub><sup>srv</sup>(,j), p<sub>t</sub><sup>sim</sup> )&nbsp;/&nbsp;n<sub>t</sub><sup>srv</sup>(,j)</td>
+      <td>p&middot;(1-p)&nbsp;/&nbsp;n<sub>t</sub><sup>srv</sup>(,j) &mdash; <b>time-varying, tiny n &rArr; large variance</b></td>
+    </tr>
+    <tr>
+      <td><code>switching_matrix</code></td>
+      <td>weekly</td><td>panel</td>
+      <td>row&nbsp;j&nbsp;~&nbsp;Multinomial( n<sub>j,t</sub><sup>srv</sup>, &pi;<sub>j&middot;,t</sub><sup>sim</sup> )</td>
+      <td>Multinomial covariance per row.</td>
+    </tr>
+    <tr>
+      <td><code>macro_factor[m]</code> (CPI, UR, seasonality&hellip;)</td>
+      <td><b>monthly</b></td><td>statistical agency</td>
+      <td>f<sub>m</sub><sup>obs</sup> = &Sigma;<sub>w&isin;m</sub> &omega;<sub>w,m</sub>&middot;f<sub>w</sub><sup>sim</sup>&nbsp;+&nbsp;&epsilon;<sub>m</sub></td>
+      <td>Small (&sigma;<sub>macro</sub><sup>2</sup> &asymp; measurement); &omega; are MIDAS weights (&sect;9.3).</td>
+    </tr>
+    <tr>
+      <td><code>sales_by_product[t,p]</code></td>
+      <td>weekly or 4-weekly</td><td>POS</td>
+      <td>Same as sales; flag periodicity at load.</td>
+      <td>As sales.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <b>The current calibration has no <code>n_panel</code> column.</b> Under the proposed observation model every survey target gains a per-row <code>n_panel</code> field. The loader fills a sensible default if missing (flagged in the diagnostic report as &ldquo;assumed panel size&rdquo;), so existing datasets still load.
+</div>
+
+<h3>9.3 Mixed-frequency alignment for macro covariates</h3>
+
+<p>There are four standard options for macro. We recommend B as the default and treat A as a baseline the user can fall back to.</p>
+
+<table>
+  <thead><tr><th>Option</th><th>Approach</th><th>Pros</th><th>Cons</th></tr></thead>
+  <tbody>
+    <tr><td><b>A</b>. Forward-fill</td><td>Repeat the monthly value across the month&rsquo;s weeks.</td>
+        <td>Trivial.</td>
+        <td>Introduces a step-function; <code>&kappa;</code> absorbs the aliasing.</td></tr>
+    <tr><td><b>B</b>. MIDAS aggregation <em>(default)</em></td>
+        <td>Aggregate <em>simulated weekly</em> latent to monthly using a parsimonious weight polynomial (Ghysels et al.): <br/><code>f<sub>m</sub><sup>obs</sup> = &Sigma;<sub>w&isin;m</sub> &omega;<sub>w</sub>(&theta;<sub>MIDAS</sub>) f<sub>w</sub><sup>sim</sup></code> with Beta or Almon weights (1&ndash;2 shape parameters).</td>
+        <td>Principled; does not fabricate weekly macro; &omega; is often well-identified from long enough history.</td>
+        <td>Adds 1&ndash;2 nuisance parameters per macro variable.</td></tr>
+    <tr><td><b>C</b>. Chow&ndash;Lin / Denton disaggregation</td>
+        <td>Interpolate monthly macro to weekly using related weekly indicators.</td>
+        <td>Gives a weekly regressor the simulator can consume directly.</td>
+        <td>Injects imputation uncertainty that isn&rsquo;t propagated into standard errors.</td></tr>
+    <tr><td><b>D</b>. Kalman / state-space filter</td>
+        <td>Treat macro as sparse, tall observations of a weekly latent; full likelihood.</td>
+        <td>The &ldquo;right&rdquo; answer; UQ included.</td>
+        <td>Requires moving calibration from SMM to state-space MLE/SMC &mdash; aligns with the SMC-ABC path in &sect;10.</td></tr>
+  </tbody>
+</table>
+
+<p>
+  The kernel change is minimal: the simulator already produces a weekly latent time-series for every macro-driven quantity. The observation model collapses that to monthly for the loss term only &mdash; the state equation continues to use the weekly latent (no step-function contamination of <code>consideration_scale</code>).
+</p>
+
+<h3>9.4 Survey sampling: noise, weights, and coverage</h3>
+
+<h4>Sampling noise</h4>
+<p>For a binary or fractional state measured on a panel of size <code>n</code>, the sample mean has variance <code>p(1&minus;p)&thinsp;/&thinsp;n</code>. For brand-specific funnel readings, the per-cell sample is roughly <code>n / J</code> &mdash; for <code>n = 800</code> and <code>J = 5</code>, per-brand <code>n &asymp; 160</code> and the standard error on an awareness reading of 20% is <code>&radic;(0.2&middot;0.8/160) &asymp; 3.2&thinsp;pp</code>. If the week-to-week model change is smaller than that, fitting to the survey trajectory is literally fitting noise.</p>
+
+<h4>Inverse-variance weighting in the loss</h4>
+<p>Each survey moment enters the SMM loss with weight <code>w<sub>t</sub> = n<sub>t</sub> / [ p&#770;<sub>t</sub>(1&minus;p&#770;<sub>t</sub>) ]</code> instead of a constant block weight. This is analytically the <b>efficient-SMM weight for the survey block</b> &mdash; we do not need to bootstrap &Omega; for survey moments because its structure is known from the sampling design.</p>
+
+<pre><code>L(&theta;) =  &Sigma;<sub>k &notin; srv</sub>  w<sub>k</sub><sup>gen</sup> &middot; ( m<sub>sim,k</sub>(&theta;) &minus; m<sub>obs,k</sub> )<sup>2</sup> / s<sub>k</sub><sup>2</sup>    # sales, shares, macro
+           +  &Sigma;<sub>k &isin; srv</sub>  &Sigma;<sub>t</sub>   n<sub>k,t</sub> / [ p&#770;<sub>k,t</sub>(1&minus;p&#770;<sub>k,t</sub>) ] &middot; ( m<sub>sim,k,t</sub>(&theta;) &minus; m<sub>obs,k,t</sub> )<sup>2</sup>   # survey
+</code></pre>
+
+<h4>Coverage / panel bias</h4>
+<p>
+  The survey panel is generally <em>not</em> a representative sample of the buyer population: it skews younger and more online. Two corrections, in rough order of effort:
+</p>
+<ol>
+  <li><b>Post-stratification weights.</b> Provide a <code>panel_weights</code> table (age/gender/region cells, weight to population). The kernel&rsquo;s survey moment is then computed as a weighted mean over simulated agents matching the panel cells, so &ldquo;awareness&rdquo; in the loss is comparable to &ldquo;survey awareness.&rdquo; Requires only demographic overlap between panel and <code>population_agents</code>.</li>
+  <li><b>Selection model.</b> If panel response correlates with the traits that also drive purchase (<code>brand_fit</code>, <code>category_need</code>), treat panel membership as a latent variable and correct with inverse-probability weighting or a Heckman-style selection term. Needed only if post-stratification leaves residual bias &mdash; detect via a <em>validation</em> cell the panel does not cover (e.g., an age bracket).</li>
+</ol>
+
+<h3>9.5 Effect on identifiability</h3>
+
+<p>
+  The observation model materially changes what the data can identify. Two concrete wins:
+</p>
+
+<ul>
+  <li><b>Survey-anchored awareness / consideration.</b> The weakly-identified <code>intent_to_choice_sensitivity</code> column in the Jacobian (&sect;6.6) was dark because sales alone cannot separate the funnel path. Once survey moments enter the loss <em>with correct sampling weights</em>, the cross-lag moment <code>Cov(avg_consideration<sub>t</sub>, avg_intent<sub>t+1</sub>)</code> becomes a direct equation for <code>intent_from_consideration</code>. The structural parameters in &sect;7.1 that were previously &ldquo;soft-identified by bounds&rdquo; (per the PDF, p.&nbsp;40) get an actual instrument.</li>
+  <li><b>Macro decoupling.</b> Correctly aggregated macro moments (Option B) let <code>&kappa;<sub>macro</sub></code> identify long-run seasonality / macro drag separately from high-frequency spend response. With the old forward-fill, <code>&kappa;</code> absorbed aliasing from weekly spend structure.</li>
+</ul>
+
+<h3>9.6 Observation-model parameters &mdash; fixed vs. estimated</h3>
+
+<table>
+  <thead><tr><th>Parameter</th><th>Default treatment</th><th>Escalate to estimated if&hellip;</th></tr></thead>
+  <tbody>
+    <tr><td><code>n_t<sup>srv</sup></code> (panel size by week, brand)</td><td>provided in data schema, exact</td><td>never; this is metadata</td></tr>
+    <tr><td>panel post-strat weights</td><td>provided in <code>panel_weights.csv</code></td><td>never; these are ACS-level</td></tr>
+    <tr><td>&sigma;<sub>sales</sub> (POS noise)</td><td>estimated from residuals, then held fixed</td><td>using POS from a noisier market</td></tr>
+    <tr><td>&theta;<sub>MIDAS</sub> (Beta-lag weights)</td><td>2 nuisance params per macro var, estimated jointly with &theta;</td><td>always; a fixed (e.g., uniform) MIDAS weight is the baseline but rarely correct</td></tr>
+    <tr><td>selection-model parameters</td><td>off by default</td><td>panel validation cell shows residual bias</td></tr>
+  </tbody>
+</table>
+
+<h3>9.7 Illustration</h3>
+
+<div class="fig">
+  <div id="fig-obs" style="height: 520px;"></div>
+  <div class="cap">Fig. 4 &mdash; Left: a simulated weekly awareness trajectory vs. a weekly survey reading with panel <em>n</em>=160 (per-brand) and <em>n</em>=40; the &plusmn;2 SE band is the sampling noise that should be inverse-variance-weighted into the SMM loss rather than fit. Right: weekly macro factor (simulator latent) aggregated to monthly via MIDAS Beta weights (green) vs. naive forward-fill (grey). Forward-fill induces a step function in the state equation and biases <code>&kappa;</code>.</div>
+</div>
+
+<h3>9.8 What changes in the migration plan</h3>
+
+<table>
+  <thead><tr><th>Area</th><th>Change</th></tr></thead>
+  <tbody>
+    <tr><td>Library (<code>packages/abm/</code>)</td>
+        <td>New module <code>abm/observation/</code> with families <code>Binomial</code>, <code>LogitNormal</code>, <code>LogNormal</code>, <code>Multinomial</code>, <code>MIDAS</code>, <code>ChowLin</code>. Each exposes <code>mean</code>, <code>variance</code>, and <code>sample</code>.</td></tr>
+    <tr><td>Schemas (<code>packages/abm/io/schemas.py</code>)</td>
+        <td>Survey target rows gain a <code>n_panel</code> column (and optional <code>panel_weights</code> table). Macro target rows gain a <code>cadence</code> column (<code>weekly</code> / <code>monthly</code>).</td></tr>
+    <tr><td>Kernel (<code>abm/kernel/kernel.py</code>)</td>
+        <td>Produces both weekly latent series <em>and</em> observation-layer aggregates; decoupled so future cadences (daily) plug in cleanly.</td></tr>
+    <tr><td>SMM loss (&sect;6)</td>
+        <td>Weight matrix W acquires analytic entries for survey and macro blocks; empirical entries (bootstrap &Omega;&#770;) only for blocks without a closed-form noise model.</td></tr>
+    <tr><td>Diagnostics (&sect;10)</td>
+        <td>Adds a <b>survey power audit</b> (heatmap of <em>n<sub>srv</sub></em> &times; minimum detectable effect per brand-week) and a <b>mixed-frequency residual plot</b>.</td></tr>
+    <tr><td>Worker validation (&sect;4)</td>
+        <td>Job submission rejects survey targets lacking <code>n_panel</code> unless &ldquo;assume default&rdquo; is explicitly opted into.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout ok">
+  <b>Bottom line.</b> Surveys carry real information about awareness/consideration but only once their sampling noise is respected. Macro carries real information about seasonality and cycle but only once the cadence mismatch is handled without aliasing. Both upgrades feed directly into the identifiability-first calibration in &sect;10 and materially shrink the equifinality regions in &sect;11.
+</div>
+
+<!-- =============================================== -->
+<h2 id="calib">10. Calibration &mdash; identifiability-first</h2>
+
+<p>
+  The current calibration is a direct-search optimizer (CMA-ES or L-BFGS-B/Powell) minimising scaled MSE against observed sales, shares, and optional funnel metrics. This is fine for fitting &mdash; but a single point estimate cannot tell us whether the parameters are <em>identified</em> or whether the fit survives a small perturbation. Counterfactual use demands more.
+</p>
+
+<h3>6.1 Workflow overview</h3>
+<div class="mermaid">
+flowchart TB
+  A[Raw data + targets] --> B[Schema validation<br/>pandera]
+  B --> C[Pre-registered priors<br/>and parameter bounds]
+  C --> D[Prior predictive check<br/>does the model span the data?]
+  D -->|no| C
+  D -->|yes| E[Stage-1 global search<br/>CMA-ES / Sobol seeded]
+  E --> F[Identifiability diagnostics<br/>profile likelihood, FIM,<br/>sloppy-direction eigenanalysis]
+  F -->|weakly identified| R[Reparameterise<br/>or reduce params]
+  F -->|identified| G[Posterior sampling<br/>SMC-ABC or BayesFlow emulator]
+  G --> H[Posterior predictive checks<br/>coverage, calibration plots]
+  H --> I[History matching<br/>NROY region]
+  I --> J[Counterfactual validation<br/>holdout + placebo + transport]
+  J -->|pass| K[Approved for decisions]
+  J -->|fail| C
+  R --> E
+</div>
+
+<h3>6.2 Add Bayesian posterior inference, don't replace CMA-ES</h3>
+<p>
+  CMA-ES stays as the fast point-estimate path (needed for quick iteration in the UI). We add two inference modes:
+</p>
+<ol>
+  <li><b>SMC-ABC (Approximate Bayesian Computation with Sequential Monte Carlo)</b>. Simulation-based, no likelihood needed, natural fit for ABMs. Provides a posterior sample we can interrogate for equifinality.</li>
+  <li><b>Neural posterior estimation (amortised)</b> via an emulator trained on simulator draws (GP or a small neural density estimator). Once trained, inference is near-instant for new datasets.</li>
+</ol>
+
+<h3>6.3 Diagnostics that ship with every calibration</h3>
+<ul>
+  <li><b>Profile likelihood</b> for every calibrated parameter: fix &theta;<sub>i</sub> on a grid, re-optimise the rest, plot loss vs &theta;<sub>i</sub>. Flat profiles = weak identification.</li>
+  <li><b>Fisher Information Matrix</b> (numerical, via finite differences on the loss surface) and its eigendecomposition. Eigenvalues spanning many orders of magnitude = sloppy model.</li>
+  <li><b>Parameter correlation matrix</b> from the posterior sample (SMC-ABC or bootstrap of CMA-ES seeds).</li>
+  <li><b>Sloppy-direction report</b>: the eigenvectors of the smallest FIM eigenvalues are the combinations of parameters that are unidentified. We surface these to the user as &ldquo;only the combination <em>X</em>&middot;&theta;<sub>a</sub> &minus; <em>Y</em>&middot;&theta;<sub>b</sub> is identified.&rdquo;</li>
+</ul>
+
+<div class="fig">
+  <div id="fig-profile" style="height: 380px;"></div>
+  <div class="cap">Fig. 5 &mdash; Illustrative profile-likelihood curves. <code>theta_price</code> has a clean minimum (well identified). <code>intent_to_choice_sensitivity</code> is nearly flat (the DEFAULT_FLOOR currently hard-coded in <code>shared/identifiability.py</code> is a symptom of this). <code>decay_awareness</code> is moderately identified.</div>
+</div>
+
+<h3>6.4 Prior-predictive checks</h3>
+<p>
+  Before fitting, we draw a few hundred parameter samples from the bounds/prior and run the simulator. If the observed sales never fall inside the simulated envelope, the model/bounds are wrong &mdash; fitting cannot rescue this. This is a 5-minute check that currently doesn't exist and catches a class of embarrassing failures.
+</p>
+
+<h3>6.5 Loss-function hardening</h3>
+<table>
+  <thead><tr><th>Problem</th><th>Current</th><th>Proposed</th></tr></thead>
+  <tbody>
+    <tr><td>Scale coupling across blocks</td><td>Hand-weighted sales:shares:funnel</td><td>Mahalanobis distance using empirical target covariance; or auto-weight via initial-loss decomposition (already partly present in <code>abm_core</code>)</td></tr>
+    <tr><td>Outliers</td><td>MSE</td><td>Huber / trimmed MSE as option</td></tr>
+    <tr><td>Timeseries shape vs level</td><td>Point-wise MSE</td><td>Add log-returns and EMD on sales trajectories to penalise shape errors as well as level errors</td></tr>
+    <tr><td>Stochastic noise</td><td>1 seed &rarr; noisy loss</td><td>Average loss across <em>K</em> CRN seeds; optimizer stops when &sigma;(loss) &lt; &delta;</td></tr>
+  </tbody>
+</table>
+
+<!-- =============================================== -->
+<h2 id="equifinality">11. Equifinality &amp; the observables problem</h2>
+
+<p>
+  Equifinality &mdash; many configurations producing the same observables &mdash; is the defining pathology of ABMs. It is why a low-loss fit is not, by itself, evidence that the mechanism is right, and therefore is not, by itself, a licence to draw counterfactual conclusions. We address it on three fronts:
+</p>
+
+<h3>7.1 Detect it</h3>
+<ul>
+  <li><b>Posterior inspection.</b> Any parameter whose marginal posterior is as wide as its prior is unidentified.</li>
+  <li><b>Multi-start CMA-ES.</b> Run 20+ seeds; cluster end points by parameter value and by loss. If several clusters achieve indistinguishable loss (&Delta;L within simulation noise) with distant parameters, we have equifinality.</li>
+  <li><b>Automatic report.</b> Each calibration run produces an <em>equifinality card</em> listing equivalent parameter sets and the counterfactual predictions each implies.</li>
+</ul>
+
+<div class="fig">
+  <div id="fig-equi" style="height: 420px;"></div>
+  <div class="cap">Fig. 6 &mdash; Equifinality visual. Left: many parameter combinations in (&theta;<sub>P</sub>, &theta;<sub>price</sub>) space achieve near-optimal loss (dark band). Right: the counterfactual &ldquo;&minus;20% TV&rdquo; revenue impact predicted by points along that band spans &minus;7% to +2%. Reporting a single fit hides this disagreement.</div>
+</div>
+
+<h3>7.2 Reduce it</h3>
+<ol>
+  <li><b>Richer observables.</b> Moving from sales-only to <em>sales + shares + funnel shapes + switching + cohort-level LTV</em> shrinks the level sets. We already have most of these in the targets schema; the loss must use them and the diagnostics must explain which observable pins which parameter.</li>
+  <li><b>Micro-anchors.</b> Where individual-level data exists (panel, CRM, survey), anchor agent-level quantities (e.g., awareness conditional on recency of impressions) rather than only macro aggregates. Even a single anchor can break a degeneracy.</li>
+  <li><b>Reparameterisation.</b> If FIM eigenanalysis shows that only a combination is identified, estimate the combination and fix a ratio from domain knowledge or data (e.g., meta-analytic price elasticity range).</li>
+  <li><b>Informative priors.</b> Literature-derived priors on elasticity-like parameters (<code>theta_price</code>, <code>price_sensitivity_global</code>) turn &ldquo;any value that fits&rdquo; into &ldquo;any value that fits <em>and</em> is plausible&rdquo;.</li>
+</ol>
+
+<h3>7.3 Live with it: history matching &amp; NROY</h3>
+<p>
+  When a parameter truly cannot be identified from available data, we shouldn't pretend. We adopt <b>history matching</b> (Vernon et al.): instead of a single best fit, we define a <em>Not Ruled Out Yet</em> (NROY) region in parameter space and propagate <em>all of it</em> through the counterfactual. The decision-maker sees &ldquo;revenue change &isin; [&minus;7%, +2%] under all parameter sets compatible with observed data,&rdquo; not a spuriously precise point estimate.
+</p>
+
+<div class="fig">
+  <div id="fig-hm" style="height: 380px;"></div>
+  <div class="cap">Fig. 7 &mdash; History-matching waves. Each wave rules out a larger slice of parameter space by requiring implausibility <em>I</em> &lt; 3. What remains is the NROY region; counterfactuals are computed across the entire NROY, not at a point.</div>
+</div>
+
+<!-- =============================================== -->
+<h2 id="validation">12. Validation &amp; counterfactual accuracy</h2>
+
+<p>
+  &ldquo;The ABM must be counterfactually accurate&rdquo; is not a property of a good fit &mdash; it is a property of a model that predicts correctly <em>under interventions it wasn't fitted on</em>. We build the validation ladder to test exactly that.
+</p>
+
+<h3>8.1 Internal validation (does the code do what we think?)</h3>
+<ul>
+  <li>Conservation: &Sigma; of per-brand sales &equiv; market sales; &Sigma; per-region (ABM-3) &equiv; national. Enforced at write-time, not audited post-hoc.</li>
+  <li>Monotonicity: doubling spend on a single channel should monotonically increase that channel's reach given fixed frequency caps. Property-based test.</li>
+  <li>Edge cases: zero spend, single agent, single period, degenerate prices. Property-based test via Hypothesis.</li>
+  <li>Golden outputs: byte-stable CSV/parquet for a fixed seed and tiny dataset. Blocks kernel changes that silently move outputs.</li>
+</ul>
+
+<h3>8.2 External validation (does the fit generalise?)</h3>
+<ul>
+  <li><b>Time holdout.</b> Fit on the first <em>T</em>&minus;<em>h</em> periods, predict the last <em>h</em>. Report the posterior predictive interval around each holdout period and whether observed falls inside it.</li>
+  <li><b>Geographic holdout (ABM-3).</b> Drop one region during calibration; predict it. This directly tests the transportability assumption.</li>
+  <li><b>Brand holdout (ABM-2/3).</b> Fit without a brand's shares; predict it from competitors' behaviour.</li>
+  <li><b>Backtest over known interventions.</b> If the training window contains a price change, pull it out, refit, and ask the model to predict the change.</li>
+</ul>
+
+<div class="fig">
+  <div id="fig-cover" style="height: 380px;"></div>
+  <div class="cap">Fig. 8 &mdash; Coverage of 50% and 90% posterior predictive intervals on a 12-period holdout. A well-calibrated model covers 50% and 90% of points respectively; under-coverage signals that the posterior is too narrow (overfit) and the counterfactual uncertainty will be understated.</div>
+</div>
+
+<h3>8.3 Counterfactual validation</h3>
+<p>
+  Fitting on observational data gives the joint distribution; counterfactuals require the <em>interventional</em> distribution. We run three classes of test:
+</p>
+<ol>
+  <li><b>Placebo interventions.</b> Apply a scenario to a historical period where we know the real outcome wasn't affected. The model should predict no change. If it predicts a change, it has absorbed confounding into the mechanism.</li>
+  <li><b>Dose-response consistency.</b> Predict outcomes at three spend levels (&minus;20%, 0%, +20%). Results must be monotone and continuous. Non-monotonicities point to discrete regime flips or optimiser local minima baked into the parameters.</li>
+  <li><b>Natural experiments.</b> Where data contains a real discontinuity (pack-size launch, price change, channel black-out), verify that a model fitted to the pre-period correctly predicts the post-period.</li>
+</ol>
+
+<h3>8.4 Posterior-predictive checks (PPCs)</h3>
+<p>
+  For every calibration, we automatically generate PPCs for: funnel shapes, sales trajectories, share trajectories, switching matrix row-norms, and the distribution of weekly change in shares. These are shown in the UI as a required acceptance screen &mdash; you cannot publish a calibration for use in scenarios without acknowledging the PPCs.
+</p>
+
+<!-- =============================================== -->
+<h2 id="sims">13. Simulation studies</h2>
+
+<p>
+  Studies are long-running, parallel, parameter-sweep jobs. The monorepo treats them as first-class entities (<code>/studies</code> router) with their own storage layout and progress model. Every study yields a manifest &mdash; the combination of study config, input data hash, and code version &mdash; that a downstream reader can cite.
+</p>
+
+<h3>9.1 Study catalogue</h3>
+<table>
+  <thead><tr><th>Study</th><th>Purpose</th><th>Method</th><th>Output</th></tr></thead>
+  <tbody>
+    <tr><td>Global sensitivity</td><td>Rank parameters by contribution to variance of each KPI</td><td>Sobol (total &amp; first-order) or Morris elementary effects</td><td>Heatmap; ranked list; recommended &ldquo;fix these first&rdquo; list</td></tr>
+    <tr><td>Uncertainty propagation</td><td>Translate posterior into KPI credible intervals</td><td>Monte Carlo over posterior sample</td><td>Fan chart per KPI; table of 5/50/95 percentiles</td></tr>
+    <tr><td>Scenario sweep</td><td>Decision support over a grid of levers</td><td>Factorial design, Latin hypercube for &gt;4 factors</td><td>Pareto front; heatmap of KPI vs lever</td></tr>
+    <tr><td>Power analysis</td><td>How many periods / agents to detect an effect of size <em>&delta;</em>?</td><td>Repeated simulation + hypothesis test</td><td>Sample-size curves</td></tr>
+    <tr><td>Counterfactual robustness</td><td>Is the answer stable across the NROY region?</td><td>Evaluate scenario at every NROY point</td><td>Distribution of &Delta;KPI; flagged if span &gt; tolerance</td></tr>
+  </tbody>
+</table>
+
+<div class="fig">
+  <div id="fig-sobol" style="height: 420px;"></div>
+  <div class="cap">Fig. 9 &mdash; Illustrative Sobol total-order indices across KPIs. <code>theta_price</code> dominates revenue variance; <code>decay_awareness</code> dominates reach; <code>intent_from_loyalty</code> is small everywhere and is a candidate for fixing/removal. This study runs as a batch of ~1&ndash;4k simulator calls and is precisely the kind of thing that was impractical before the worker queue.</div>
+</div>
+
+<h3>9.2 Emulators for study scalability</h3>
+<p>
+  A 30&nbsp;k-draw Sobol study is painful if each call is 30&nbsp;s. We train a cheap emulator (Gaussian process for &le;8 active parameters, small MLP for more) on a few thousand simulator calls, then do sensitivity and UQ on the emulator. The emulator lives in <code>packages/abm/emulators</code> and carries its own uncertainty (important: we never hide emulator error when reporting KPIs).
+</p>
+
+<h3>9.3 Study reproducibility</h3>
+<p>
+  Every study output includes a <code>manifest.json</code> with: code version (git sha), dataset hash, prior version, seed sequence, worker image digest, and a list of every simulator call with its parameters and output path. Re-running the study from the manifest is one command.
+</p>
+
+<!-- =============================================== -->
+<h2 id="data">14. Data contracts &amp; storage</h2>
+
+<h3>10.1 From CSV to Parquet + schema</h3>
+<p>
+  CSV is kept as the ingestion format (users and Excel both understand it) but internally we convert to Parquet and validate schemas with <code>pandera</code>. Schemas live in <code>packages/abm/io/schemas.py</code> and are shared by backend, worker, and tests. Column names are unified (goodbye <code>awareness_decay</code> vs <code>decay_awareness</code>); the loader maps legacy names for backwards compatibility for at least one release.
+</p>
+
+<h3>10.2 Content-addressed runs</h3>
+<p>
+  A run's <code>run_id</code> is the SHA-256 of <code>(dataset_fingerprint, config_json, code_version, seed)</code>. The same inputs always produce the same <code>run_id</code>, so duplicate submissions short-circuit to the existing result. Outputs are immutable; a &ldquo;rerun&rdquo; produces a new <code>run_id</code>.
+</p>
+
+<h3>10.3 Storage layout</h3>
+<pre><code>s3://abm/
+├── datasets/{dataset_id}/...                    # user-uploaded tables (parquet)
+├── runs/{run_id}/
+│   ├── manifest.json
+│   ├── timeseries.parquet
+│   ├── brand_timeseries.parquet
+│   ├── funnel.parquet
+│   ├── geo_timeseries.parquet (if ABM-3)
+│   └── diagnostics/
+│       ├── profile_likelihood.parquet
+│       ├── fim.parquet
+│       └── ppc/...
+├── calibrations/{calib_id}/
+│   ├── posterior.parquet
+│   ├── equifinality_card.json
+│   └── chain_diagnostics.json
+└── studies/{study_id}/
+    ├── manifest.json
+    └── runs/{run_id}/...
+</code></pre>
+
+<!-- =============================================== -->
+<h2 id="ui">15. Frontend migration</h2>
+
+<p>
+  The Streamlit app is retired in two steps. <b>Step A</b> (month 1&ndash;2): a thin Streamlit wrapper calls the FastAPI endpoints rather than running simulations in-process &mdash; this unblocks async execution and multi-user behaviour without a full UI rewrite. <b>Step B</b> (month 3&ndash;4): a React/Vite SPA replaces Streamlit for any surface that benefits from interactivity (scenario builder, results explorer, diagnostics).
+</p>
+
+<h3>11.1 Pages</h3>
+<ol>
+  <li><b>Datasets</b> &mdash; upload, inspect, fingerprint, schema-validate.</li>
+  <li><b>Runs</b> &mdash; submit baseline / scenario runs; live progress; cancellation.</li>
+  <li><b>Calibrations</b> &mdash; submit, view posterior, profile likelihood, equifinality card, PPCs.</li>
+  <li><b>Scenarios</b> &mdash; JSON editor + form builder, diff against baseline.</li>
+  <li><b>Studies</b> &mdash; launch Sobol / sweeps / history matching; view fan charts.</li>
+  <li><b>Results</b> &mdash; timeseries/funnel/geo explorers; export.</li>
+</ol>
+
+<h3>11.2 API-first</h3>
+<p>
+  All data flows through the FastAPI OpenAPI schema; the React app consumes an auto-generated TypeScript client. This makes the frontend optional: a notebook, CI job, or a BI tool can hit the same endpoints.
+</p>
+
+<!-- =============================================== -->
+<h2 id="plan">16. Phased migration plan</h2>
+
+<div class="mermaid">
+gantt
+    title Migration roadmap (weeks from kickoff)
+    dateFormat  X
+    axisFormat %d
+    section Foundations
+    Monorepo scaffolding            :done,    p0,  0,  2
+    CI, lint, parity harness        :active,  p0b, 2,  4
+    section Kernel consolidation
+    Extract kernel from abm_1/2/3   :         p1a, 4,  7
+    Golden-output parity tests      :         p1b, 6,  8
+    Kill abm_1 abm_2 abm_3 dirs     :         p1c, 8,  9
+    section Backend + workers
+    FastAPI skeleton + schemas      :         p2a, 4,  6
+    arq worker + Redis + SSE        :         p2b, 6,  8
+    Object store, content-addressing:         p2c, 7,  9
+    Thin Streamlit on API           :         p2d, 8, 10
+    section Calibration upgrades
+    Prior predictive + priors       :         p3a, 8, 10
+    Profile likelihood + FIM        :         p3b, 9, 11
+    SMC-ABC                         :         p3c,11, 14
+    History matching (NROY)         :         p3d,13, 16
+    section Validation
+    Holdout + PPC framework         :         p4a,10, 13
+    Placebo + dose-response tests   :         p4b,12, 14
+    Coverage reporting              :         p4c,13, 15
+    section Studies
+    Sobol + UQ pipeline             :         p5a,12, 15
+    Emulators                       :         p5b,14, 17
+    Counterfactual robustness       :         p5c,15, 17
+    section Frontend
+    React SPA scaffolding           :         p6a,10, 13
+    Runs + Calibrations pages       :         p6b,13, 16
+    Studies + Diagnostics pages     :         p6c,15, 18
+    Retire Streamlit                :         p6d,17, 18
+</div>
+
+<h3>12.1 Phase detail</h3>
+<table>
+  <thead><tr><th>Phase</th><th>Exit criteria</th><th>Who notices</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><b>P0</b> Foundations <span class="tag now">now</span></td>
+      <td>Monorepo boots, CI green, parity harness runs abm_1/2/3 against a frozen set of outputs.</td>
+      <td>Only devs.</td>
+    </tr>
+    <tr>
+      <td><b>P1</b> Kernel consolidation <span class="tag now">now</span></td>
+      <td>All three variants call the unified kernel; legacy dirs removed; parity tests pass; LOC drops ~50%.</td>
+      <td>Devs; slightly faster runs; no behaviour change.</td>
+    </tr>
+    <tr>
+      <td><b>P2</b> Backend + workers <span class="tag next">next</span></td>
+      <td>Streamlit delegates to FastAPI+arq; progress streams via SSE; cancellation works; run_id content-addressed.</td>
+      <td>Users: UI stays responsive during long runs; multi-user works.</td>
+    </tr>
+    <tr>
+      <td><b>P3</b> Calibration upgrades <span class="tag next">next</span></td>
+      <td>Every calibration produces profile likelihoods, FIM eigenspectrum, and an equifinality card; SMC-ABC available for slower/sharper runs.</td>
+      <td>Analysts: they can see which parameters are actually pinned.</td>
+    </tr>
+    <tr>
+      <td><b>P4</b> Validation <span class="tag later">later</span></td>
+      <td>Coverage report, placebo check, and dose-response check run automatically on every calibration; acceptance screen gate.</td>
+      <td>Everyone: fewer bad calibrations escape into decisions.</td>
+    </tr>
+    <tr>
+      <td><b>P5</b> Studies <span class="tag later">later</span></td>
+      <td>Sobol, UQ, scenario sweep, history matching, counterfactual-robustness all launchable from UI; emulator path available.</td>
+      <td>Analysts: new capability.</td>
+    </tr>
+    <tr>
+      <td><b>P6</b> Frontend <span class="tag later">later</span></td>
+      <td>React SPA covers Runs, Calibrations, Studies, Results, Scenarios; Streamlit retired.</td>
+      <td>Users: proper web app.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout ok">
+  <b>Zero-downtime property.</b> Phases P1&ndash;P3 preserve the user-visible behaviour of the current Streamlit app: every new artifact is additive. P4 adds a gate that can initially be advisory, then enforced once teams are used to it. P6 is a UI swap with API parity.
+</div>
+
+<!-- =============================================== -->
+<h2 id="risks">17. Risks, rollback, open questions</h2>
+
+<h3>13.1 Risks</h3>
+<table>
+  <thead><tr><th>Risk</th><th>Likelihood</th><th>Impact</th><th>Mitigation</th></tr></thead>
+  <tbody>
+    <tr><td>Kernel consolidation changes numerics</td><td>med</td><td>high</td><td>Parity tests block merge; tag and keep legacy engines as read-only reference for one release.</td></tr>
+    <tr><td>SMC-ABC is too slow on current data sizes</td><td>med</td><td>med</td><td>Start with emulator-accelerated variant; CMA-ES remains default for quick UI runs.</td></tr>
+    <tr><td>Frontend rewrite slips</td><td>high</td><td>low</td><td>Streamlit-on-API in P2 delivers most of the benefits even if React work slips.</td></tr>
+    <tr><td>Redis becomes a SPOF</td><td>low</td><td>med</td><td>Single-node Redis with AOF is fine for current scale; document a managed-Redis upgrade path.</td></tr>
+    <tr><td>Users resist mandatory diagnostics gate</td><td>med</td><td>med</td><td>Ship as advisory first; make the PPC screen a checkbox acknowledgement, not a block, for two releases.</td></tr>
+    <tr><td>Equifinality reveals existing decisions were based on ambiguous fits</td><td>med</td><td>high (political)</td><td>Frame as increased rigor; provide NROY summaries that bracket prior conclusions rather than contradicting them.</td></tr>
+  </tbody>
+</table>
+
+<h3>13.2 Rollback</h3>
+<p>
+  Each phase is reversible. The monorepo keeps the legacy <code>abm_1/ abm_2/ abm_3/</code> tree until P1 exit; the old Streamlit is a deployable artifact until P6 exit. The backend can be bypassed by running the CLI equivalents shipped with <code>packages/abm</code>.
+</p>
+
+<h3>13.3 Open questions for stakeholders</h3>
+<ol>
+  <li>Is individual-level data (panel / CRM) available to anchor agent-level states? This determines how aggressively we can break equifinality.</li>
+  <li>What counterfactuals are decisions actually made against? We should instrument the validation suite around <em>those</em> interventions, not a generic suite.</li>
+  <li>Deployment target: single machine, VM fleet, or Kubernetes? Affects whether we write for docker-compose or k8s first.</li>
+  <li>How &ldquo;live&rdquo; is the data? If new periods arrive weekly, we should budget a nightly recalibration job and a drift monitor.</li>
+  <li>Which legacy input folders must stay readable during the migration for existing client artefacts?</li>
+</ol>
+
+<hr />
+
+<p class="meta">
+  Appendix material (full kernel pseudocode, detailed schemas, worker task signatures, and an example equifinality card) is intentionally out of scope for this overview but is the first set of tickets we'd open once this plan is accepted.
+</p>
+
+</div>
+
+<!-- ============== Plotly figures ============== -->
+<script>
+  // Fig 1: LOC per module
+  (function(){
+    const data = [{
+      type: "bar",
+      orientation: "h",
+      y: ["abm_1", "abm_2", "abm_3", "shared", "abm_core", "streamlit_app", "scripts", "tests"],
+      x: [4200, 4600, 4600, 2800, 1400, 8500, 1200, 900],
+      marker: { color: ["#b1541a","#b1541a","#b1541a","#1b7a3a","#1b7a3a","#0b5fff","#586069","#586069"] },
+      text: ["4.2k","4.6k","4.6k","2.8k","1.4k","8.5k","1.2k","0.9k"],
+      textposition: "outside"
+    }];
+    const layout = {
+      margin: {l:110, r:30, t:20, b:40},
+      xaxis: {title: "Approx LOC"},
+      yaxis: {automargin: true},
+      paper_bgcolor: "#fff", plot_bgcolor: "#fff",
+      showlegend: false
+    };
+    Plotly.newPlot("fig-loc", data, layout, {displayModeBar:false, responsive:true});
+  })();
+
+  // Fig 2: profile likelihoods (illustrative)
+  (function(){
+    const grid = [];
+    for (let i=-3; i<=3; i+=0.1) grid.push(+i.toFixed(2));
+    const well  = grid.map(x => 0.05 + 0.6*x*x);                 // parabolic
+    const flat  = grid.map(x => 0.35 + 0.02*x*x);                // nearly flat
+    const mod   = grid.map(x => 0.10 + 0.20*x*x + 0.02*Math.cos(3*x));
+    const traces = [
+      {x: grid, y: well, name: "theta_price (identified)", mode:"lines",
+       line:{color:"#0b5fff", width:3}},
+      {x: grid, y: mod,  name: "decay_awareness (moderate)", mode:"lines",
+       line:{color:"#1b7a3a", width:3}},
+      {x: grid, y: flat, name: "intent_to_choice_sensitivity (weak)", mode:"lines",
+       line:{color:"#b02020", width:3, dash:"dash"}}
+    ];
+    const layout = {
+      margin:{l:50,r:20,t:30,b:50},
+      xaxis:{title:"deviation from optimum (standardised)"},
+      yaxis:{title:"profile loss"},
+      legend:{orientation:"h", y:-0.25},
+      paper_bgcolor:"#fff", plot_bgcolor:"#fff"
+    };
+    Plotly.newPlot("fig-profile", traces, layout, {displayModeBar:false, responsive:true});
+  })();
+
+  // Fig 3: equifinality 2-panel (contour + CDF of CF impact)
+  (function(){
+    // Build a loss surface that has a ridge (many low-loss parameter pairs)
+    const xs = [], ys = [], zs = [];
+    const N = 50;
+    const xgrid = [], ygrid = [];
+    for (let i=0; i<N; i++) xgrid.push(-1 + 2*i/(N-1));
+    for (let j=0; j<N; j++) ygrid.push(-1 + 2*j/(N-1));
+    const Z = [];
+    for (let j=0; j<N; j++){
+      const row = [];
+      for (let i=0; i<N; i++){
+        const x = xgrid[i], y = ygrid[j];
+        // ridge along y = 0.6*x: low loss where y ~= 0.6*x
+        const r = (y - 0.6*x);
+        row.push(0.02 + 1.5*r*r + 0.02*(x*x + y*y));
+      }
+      Z.push(row);
+    }
+    const contour = {
+      type:"contour", x: xgrid, y: ygrid, z: Z,
+      colorscale:"Viridis", reversescale:true, contours:{coloring:"heatmap"},
+      colorbar:{title:"loss", len:0.9},
+      xaxis:"x1", yaxis:"y1"
+    };
+    // Sample N=200 points along the ridge, map each to a CF revenue impact
+    const impact = [];
+    for (let k=0; k<200; k++){
+      const x = -0.9 + 1.8*k/199;
+      const y = 0.6*x + (Math.random()-0.5)*0.05;
+      // counterfactual: -0.20 spend => impact depends on price sensitivity (x)
+      // points near +x => elastic response, -x => inelastic
+      const cf = -0.025 + 0.05*x + (Math.random()-0.5)*0.015;
+      impact.push(cf*100);
+    }
+    impact.sort((a,b)=>a-b);
+    const cdf_x = impact;
+    const cdf_y = impact.map((_, i) => (i+1)/impact.length);
+    const cdf = {
+      x: cdf_x, y: cdf_y, mode:"lines", type:"scatter",
+      line:{color:"#0b5fff", width:3}, name:"CDF",
+      xaxis:"x2", yaxis:"y2"
+    };
+    const layout = {
+      grid:{rows:1, columns:2, pattern:"independent"},
+      margin:{l:60,r:30,t:40,b:60},
+      xaxis: {title:"theta_P (standardised)", domain:[0.0,0.46]},
+      yaxis: {title:"theta_price (standardised)"},
+      xaxis2:{title:"predicted revenue impact of -20% TV (%)", domain:[0.56,1.0]},
+      yaxis2:{title:"cumulative frequency"},
+      annotations:[
+        {x:0.23, y:1.08, xref:"paper", yref:"paper", showarrow:false,
+         text:"<b>Loss surface with ridge (equifinal parameter sets)</b>", font:{size:12}},
+        {x:0.78, y:1.08, xref:"paper", yref:"paper", showarrow:false,
+         text:"<b>Counterfactual impact across the ridge</b>", font:{size:12}}
+      ],
+      paper_bgcolor:"#fff", plot_bgcolor:"#fff",
+      showlegend:false
+    };
+    Plotly.newPlot("fig-equi", [contour, cdf], layout, {displayModeBar:false, responsive:true});
+  })();
+
+  // Fig 4: history matching waves
+  (function(){
+    const waves = [0,1,2,3];
+    const volume = [100, 42, 18, 7]; // % of parameter space retained
+    const implaus_count = [1800, 760, 310, 120]; // points evaluated per wave
+    const t1 = {
+      x: waves, y: volume, type:"bar", name:"NROY volume (%)",
+      marker:{color:"#1b7a3a"},
+      text: volume.map(v=>v+"%"), textposition:"outside",
+      yaxis:"y1"
+    };
+    const t2 = {
+      x: waves, y: implaus_count, type:"scatter", mode:"lines+markers",
+      name:"simulator calls per wave",
+      line:{color:"#0b5fff", width:3}, marker:{size:9},
+      yaxis:"y2"
+    };
+    const layout = {
+      margin:{l:60,r:60,t:30,b:60},
+      xaxis:{title:"Wave", tickvals:waves},
+      yaxis:{title:"NROY volume (%)", rangemode:"tozero", side:"left"},
+      yaxis2:{title:"simulator calls", overlaying:"y", side:"right", rangemode:"tozero"},
+      legend:{orientation:"h", y:-0.25},
+      paper_bgcolor:"#fff", plot_bgcolor:"#fff"
+    };
+    Plotly.newPlot("fig-hm", [t1,t2], layout, {displayModeBar:false, responsive:true});
+  })();
+
+  // Fig 5: coverage plot (holdout periods)
+  (function(){
+    const periods = [];
+    for (let i=1;i<=12;i++) periods.push("P"+i);
+    const obs = [102, 98, 110, 115, 108, 120, 125, 118, 130, 128, 135, 140];
+    const med = [100, 102, 108, 112, 110, 118, 122, 120, 127, 130, 134, 138];
+    const lo90 = med.map(m => m*0.90);
+    const hi90 = med.map(m => m*1.10);
+    const lo50 = med.map(m => m*0.96);
+    const hi50 = med.map(m => m*1.04);
+    const band90 = {
+      x: periods.concat(periods.slice().reverse()),
+      y: hi90.concat(lo90.slice().reverse()),
+      fill:"toself", fillcolor:"rgba(11,95,255,0.12)", line:{color:"rgba(0,0,0,0)"},
+      name:"90% PPI", type:"scatter"
+    };
+    const band50 = {
+      x: periods.concat(periods.slice().reverse()),
+      y: hi50.concat(lo50.slice().reverse()),
+      fill:"toself", fillcolor:"rgba(11,95,255,0.28)", line:{color:"rgba(0,0,0,0)"},
+      name:"50% PPI", type:"scatter"
+    };
+    const medLine = {x:periods, y:med, mode:"lines", line:{color:"#0b5fff", width:2}, name:"posterior median"};
+    const obsPts  = {x:periods, y:obs, mode:"markers", marker:{color:"#b02020", size:10}, name:"observed"};
+    const layout = {
+      margin:{l:60,r:20,t:30,b:50},
+      xaxis:{title:"holdout period"},
+      yaxis:{title:"sales (index)"},
+      legend:{orientation:"h", y:-0.25},
+      paper_bgcolor:"#fff", plot_bgcolor:"#fff"
+    };
+    Plotly.newPlot("fig-cover", [band90, band50, medLine, obsPts], layout,
+      {displayModeBar:false, responsive:true});
+  })();
+
+  // Fig 6: Sobol heatmap
+  (function(){
+    const params = ["theta_price","theta_P","decay_awareness","intent_from_consid.",
+                    "intent_from_loyalty","fatigue_decay","theta_A","theta_attr"];
+    const kpis = ["Revenue","Market share","Reach","Funnel CR","Switching rate"];
+    // total-order indices, each column sums >= 1 (Sobol totals can exceed 1 due to interactions)
+    const S = [
+      // theta_price row
+      [0.62, 0.48, 0.08, 0.12, 0.30],
+      // theta_P row
+      [0.28, 0.35, 0.05, 0.40, 0.38],
+      // decay_awareness
+      [0.14, 0.20, 0.65, 0.45, 0.12],
+      // intent_from_consid
+      [0.22, 0.25, 0.10, 0.55, 0.18],
+      // intent_from_loyalty
+      [0.05, 0.06, 0.03, 0.08, 0.04],
+      // fatigue_decay
+      [0.10, 0.12, 0.22, 0.20, 0.09],
+      // theta_A
+      [0.18, 0.22, 0.35, 0.25, 0.12],
+      // theta_attr
+      [0.12, 0.30, 0.06, 0.18, 0.20]
+    ];
+    const data = [{
+      z: S, x: kpis, y: params, type:"heatmap",
+      colorscale:"YlOrRd", colorbar:{title:"total-order S<sub>T</sub>"},
+      hoverongaps:false
+    }];
+    const layout = {
+      margin:{l:170,r:30,t:30,b:60},
+      xaxis:{title:"KPI"}, yaxis:{automargin:true},
+      paper_bgcolor:"#fff", plot_bgcolor:"#fff"
+    };
+    Plotly.newPlot("fig-sobol", data, layout, {displayModeBar:false, responsive:true});
+  })();
+
+  // Fig 2: moment-Jacobian heatmap (illustrative)
+  (function(){
+    const moments = [
+      "mean total_sales",
+      "mean share (brand A)",
+      "mean share (brand B)",
+      "Cov(share, price)",
+      "AC(avg_awareness, lag 1)",
+      "AC(avg_awareness, lag 4)",
+      "AC(avg_intent, lag 1)",
+      "Cov(avg_cons_t, avg_intent_{t+1})",
+      "share impulse to TV spend",
+      "share impulse to CTV spend",
+      "channel saturation curve (TV)",
+      "cohort repeat-rate",
+      "switching matrix trace",
+      "seasonal share residual"
+    ];
+    const params = [
+      "outside_option_intercept",
+      "theta0_brand",
+      "decay_awareness",
+      "decay_intent",
+      "decay_fatigue",
+      "consideration_sensitivity",
+      "intent_from_consideration",
+      "intent_from_loyalty",
+      "theta_P",
+      "theta_A",
+      "theta_price",
+      "theta_F",
+      "kappa_seasonality"
+    ];
+    // entries = |dm/dtheta| / sigma_m (illustrative; crafted to show information structure)
+    const Z = [
+      // mean total_sales
+      [0.90,0.30,0.05,0.04,0.02,0.20,0.05,0.02,0.25,0.10,0.40,0.05,0.05],
+      // mean share A
+      [0.10,0.95,0.05,0.04,0.02,0.15,0.04,0.02,0.35,0.12,0.30,0.04,0.05],
+      // mean share B
+      [0.10,0.95,0.05,0.04,0.02,0.15,0.04,0.02,0.35,0.12,0.30,0.04,0.05],
+      // Cov(share, price)
+      [0.05,0.10,0.02,0.02,0.02,0.05,0.03,0.02,0.15,0.08,0.95,0.03,0.04],
+      // AC aw lag1
+      [0.02,0.05,0.85,0.10,0.05,0.15,0.08,0.04,0.06,0.20,0.03,0.04,0.03],
+      // AC aw lag4
+      [0.02,0.05,0.90,0.08,0.04,0.10,0.05,0.03,0.04,0.15,0.02,0.03,0.02],
+      // AC intent lag1
+      [0.02,0.05,0.10,0.85,0.05,0.12,0.40,0.08,0.15,0.10,0.05,0.05,0.03],
+      // Cov cons->intent
+      [0.02,0.04,0.08,0.15,0.04,0.30,0.85,0.10,0.20,0.10,0.05,0.05,0.03],
+      // share impulse TV
+      [0.05,0.10,0.40,0.20,0.10,0.30,0.15,0.04,0.70,0.55,0.15,0.15,0.04],
+      // share impulse CTV
+      [0.05,0.10,0.35,0.18,0.09,0.28,0.14,0.04,0.68,0.50,0.14,0.14,0.04],
+      // channel sat TV
+      [0.04,0.06,0.10,0.08,0.60,0.15,0.08,0.04,0.12,0.10,0.10,0.65,0.03],
+      // cohort repeat
+      [0.05,0.08,0.04,0.10,0.03,0.06,0.05,0.90,0.10,0.05,0.04,0.04,0.02],
+      // switching trace
+      [0.05,0.70,0.05,0.05,0.02,0.08,0.05,0.35,0.25,0.08,0.40,0.05,0.04],
+      // seasonal share resid
+      [0.08,0.10,0.05,0.04,0.02,0.10,0.04,0.03,0.08,0.05,0.05,0.03,0.92]
+    ];
+    const data = [{
+      z: Z, x: params, y: moments, type:"heatmap",
+      colorscale: "Viridis",
+      colorbar: { title: "|∂m/∂θ| / σ<sub>m</sub>", len: 0.9 },
+      hoverongaps: false,
+      xgap: 1, ygap: 1
+    }];
+    const layout = {
+      margin: { l: 220, r: 30, t: 30, b: 140 },
+      xaxis: { title: "parameter", tickangle: -35, automargin: true },
+      yaxis: { automargin: true },
+      paper_bgcolor: "#fff", plot_bgcolor: "#fff"
+    };
+    Plotly.newPlot("fig-jac", data, layout, { displayModeBar: false, responsive: true });
+  })();
+
+  // Fig 3: parameter count vs observed independent series, by model variant
+  (function(){
+    const variants = [
+      "ABM-1 current (5-state)",
+      "ABM-1 + S1-S8 simplified",
+      "ABM-2/3 current (5-state, J=5,K=4)",
+      "ABM-2/3 + S1-S8 simplified",
+      "HMM funnel (4-state)",
+      "Single-state goodwill (Nerlove-Arrow)",
+      "Latent-class MNL on simplified state"
+    ];
+    // Rough free-parameter count when calibrated; for ABM-2/3 it includes per-(brand,channel) lift
+    const params = [13, 6, 41, 18, 14, 5, 22];
+    // Independent observable series typically available in target schema
+    // ABM-1: total_sales + 3 funnel = 4
+    // ABM-2/3 with J=5: 5 share series + 5 funnel-per-brand or 3 market-funnel = ~8-15;
+    // here: 5 shares + 5 brand-sales + 3 funnel = 13
+    const series = [4, 4, 13, 13, 13, 13, 13];
+    const ratio = params.map((p, i) => +(p / series[i]).toFixed(2));
+
+    const tr1 = {
+      x: variants, y: params, name: "free parameters",
+      type: "bar", marker: { color: "#0b5fff" },
+      text: params.map(String), textposition: "outside",
+      yaxis: "y1"
+    };
+    const tr2 = {
+      x: variants, y: series, name: "independent observed series",
+      type: "bar", marker: { color: "#1b7a3a" },
+      text: series.map(String), textposition: "outside",
+      yaxis: "y1"
+    };
+    const tr3 = {
+      x: variants, y: ratio, name: "params / series",
+      type: "scatter", mode: "lines+markers",
+      marker: { size: 11, color: "#b02020" }, line: { color: "#b02020", width: 3 },
+      yaxis: "y2"
+    };
+    const layout = {
+      barmode: "group",
+      margin: { l: 60, r: 60, t: 30, b: 130 },
+      xaxis: { tickangle: -22, automargin: true },
+      yaxis: { title: "count" },
+      yaxis2: {
+        title: "params / series (lower is better)",
+        overlaying: "y", side: "right", rangemode: "tozero"
+      },
+      shapes: [
+        { type: "line", xref: "paper", x0: 0, x1: 1,
+          y0: 1, y1: 1, yref: "y2",
+          line: { dash: "dash", color: "#b02020", width: 1.5 } }
+      ],
+      annotations: [
+        { x: 0.5, y: 1.05, xref: "paper", yref: "y2", showarrow: false,
+          text: "identification budget = 1.0", font: { color: "#b02020", size: 11 } }
+      ],
+      legend: { orientation: "h", y: -0.45 },
+      paper_bgcolor: "#fff", plot_bgcolor: "#fff"
+    };
+    Plotly.newPlot("fig-paramcount", [tr1, tr2, tr3], layout,
+      { displayModeBar: false, responsive: true });
+  })();
+
+  // Fig 4: observation model illustration
+  //  Left panel: weekly survey awareness readings with binomial SE bands for two panel sizes
+  //  Right panel: weekly latent macro aggregated to monthly via MIDAS vs forward-fill
+  (function(){
+    // --- Left panel: simulated vs survey awareness ---
+    const T = 40;
+    const weeks = [];
+    const pTrue = [];
+    for (let t = 0; t < T; t++) {
+      weeks.push(t + 1);
+      // smooth varying true awareness
+      pTrue.push(0.22 + 0.08 * Math.sin((t - 3) / 5.5) + 0.03 * Math.sin((t + 1) / 2.1));
+    }
+    function srvSample(p, n){
+      // normal approximation around binomial mean
+      const se = Math.sqrt(p * (1 - p) / n);
+      return p + (Math.random() + Math.random() + Math.random() - 1.5) * se * 1.1;
+    }
+    // deterministic noise: fixed offsets instead of Math.random so plot is stable
+    function prng(seed){
+      let s = seed >>> 0;
+      return function(){
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return ((s >>> 0) / 4294967296);
+      };
+    }
+    const R1 = prng(11);
+    const R2 = prng(73);
+    const n160 = 160, n40 = 40;
+    const y160 = [], yL160 = [], yU160 = [];
+    const y40  = [], yL40  = [], yU40  = [];
+    for (let t = 0; t < T; t++) {
+      const p = pTrue[t];
+      const se160 = Math.sqrt(p*(1-p)/n160);
+      const se40  = Math.sqrt(p*(1-p)/n40);
+      // sample the survey reading using the prng for reproducibility
+      const z1 = (R1() + R1() + R1() - 1.5) * 1.4;
+      const z2 = (R2() + R2() + R2() - 1.5) * 1.4;
+      y160.push(Math.max(0, Math.min(1, p + z1 * se160)));
+      y40.push (Math.max(0, Math.min(1, p + z2 * se40)));
+      yL160.push(p - 2*se160); yU160.push(p + 2*se160);
+      yL40.push (p - 2*se40 ); yU40.push (p + 2*se40 );
+    }
+    const band160 = {
+      x: weeks.concat(weeks.slice().reverse()),
+      y: yU160.concat(yL160.slice().reverse()),
+      fill: "toself", fillcolor: "rgba(11,95,255,0.12)",
+      line: { color: "rgba(0,0,0,0)" },
+      name: "±2 SE (n=160)", type: "scatter", hoverinfo: "skip",
+      xaxis: "x1", yaxis: "y1"
+    };
+    const band40 = {
+      x: weeks.concat(weeks.slice().reverse()),
+      y: yU40.concat(yL40.slice().reverse()),
+      fill: "toself", fillcolor: "rgba(176,32,32,0.12)",
+      line: { color: "rgba(0,0,0,0)" },
+      name: "±2 SE (n=40)", type: "scatter", hoverinfo: "skip",
+      xaxis: "x1", yaxis: "y1"
+    };
+    const trueLine = {
+      x: weeks, y: pTrue, name: "sim latent awareness",
+      mode: "lines", line: { color: "#111", width: 2.5 },
+      type: "scatter", xaxis: "x1", yaxis: "y1"
+    };
+    const pts160 = {
+      x: weeks, y: y160, name: "survey reading (n=160)",
+      mode: "markers", marker: { color: "#0b5fff", size: 8 },
+      type: "scatter", xaxis: "x1", yaxis: "y1"
+    };
+    const pts40 = {
+      x: weeks, y: y40, name: "survey reading (n=40)",
+      mode: "markers", marker: { color: "#b02020", size: 8, symbol: "diamond" },
+      type: "scatter", xaxis: "x1", yaxis: "y1"
+    };
+
+    // --- Right panel: weekly latent macro + forward-fill vs MIDAS aggregate ---
+    const W = 52;
+    const wk = [];
+    const latent = [];
+    for (let w = 0; w < W; w++) {
+      wk.push(w + 1);
+      latent.push(1.0
+        + 0.25 * Math.sin(w / 8.5)
+        + 0.10 * Math.cos(w / 3.1)
+        + 0.04 * Math.sin(w / 1.7));
+    }
+    // monthly buckets: 4 weeks per "month" => 13 months
+    const M = 13;
+    const monthIdx = [];
+    for (let w = 0; w < W; w++) monthIdx.push(Math.floor(w / 4));
+    // MIDAS Beta weights over 4 weeks (centered-ish)
+    const bw = [0.15, 0.30, 0.35, 0.20];
+    const monthlyMIDAS = [];
+    const monthlyNaive = [];
+    const monthCenter  = [];
+    for (let m = 0; m < M; m++) {
+      let s = 0;
+      for (let k = 0; k < 4; k++) s += bw[k] * latent[m*4 + k];
+      monthlyMIDAS.push(s);
+      monthlyNaive.push(latent[m*4 + 3]); // naive "last obs of month" proxy
+      monthCenter.push(m*4 + 2.5);
+    }
+    // forward-fill weekly series (repeat each month's monthlyNaive over the 4 weeks)
+    const ffWeekly = [];
+    for (let w = 0; w < W; w++) ffWeekly.push(monthlyNaive[monthIdx[w]]);
+
+    const trLat = {
+      x: wk, y: latent, name: "sim weekly latent",
+      mode: "lines", line: { color: "#111", width: 2 },
+      type: "scatter", xaxis: "x2", yaxis: "y2"
+    };
+    const trFF = {
+      x: wk, y: ffWeekly, name: "forward-fill (naive)",
+      mode: "lines", line: { color: "#888", width: 2, dash: "dot" },
+      type: "scatter", xaxis: "x2", yaxis: "y2"
+    };
+    const trMid = {
+      x: monthCenter, y: monthlyMIDAS, name: "MIDAS monthly aggregate",
+      mode: "markers", marker: { color: "#1b7a3a", size: 10, symbol: "square" },
+      type: "scatter", xaxis: "x2", yaxis: "y2"
+    };
+    const trMObs = {
+      x: monthCenter, y: monthlyNaive, name: "monthly observation",
+      mode: "markers", marker: { color: "#b1541a", size: 10, symbol: "x", line:{width:2} },
+      type: "scatter", xaxis: "x2", yaxis: "y2"
+    };
+
+    const layout = {
+      grid: { rows: 1, columns: 2, pattern: "independent" },
+      margin: { l: 60, r: 30, t: 40, b: 130 },
+      xaxis:  { title: "week", domain: [0.00, 0.46] },
+      yaxis:  { title: "awareness (probability)", rangemode: "tozero" },
+      xaxis2: { title: "week", domain: [0.56, 1.00] },
+      yaxis2: { title: "macro factor" },
+      legend: { orientation: "h", y: -0.30 },
+      annotations: [
+        { x: 0.23, y: 1.08, xref: "paper", yref: "paper", showarrow: false,
+          text: "<b>Survey moment: sampling noise scales as 1/√n</b>", font: { size: 12 } },
+        { x: 0.78, y: 1.08, xref: "paper", yref: "paper", showarrow: false,
+          text: "<b>Mixed-frequency: MIDAS vs. forward-fill</b>", font: { size: 12 } }
+      ],
+      paper_bgcolor: "#fff", plot_bgcolor: "#fff"
+    };
+    Plotly.newPlot("fig-obs",
+      [band160, band40, trueLine, pts160, pts40, trLat, trFF, trMid, trMObs],
+      layout, { displayModeBar: false, responsive: true });
+  })();
+</script>
+
+</body>
+</html>
