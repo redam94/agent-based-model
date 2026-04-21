@@ -37,6 +37,205 @@
         "title": "Body_upload_dataset_datasets_post",
         "type": "object"
       },
+      "CalibrationInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "calibration_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_.\\-]+$",
+            "title": "Calibration Id",
+            "type": "string"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "config_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Config Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "dataset_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "manifest_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manifest Key"
+          },
+          "n_waves": {
+            "title": "N Waves",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "calibration_id",
+          "dataset_id",
+          "config_id",
+          "n_waves",
+          "status",
+          "created_at"
+        ],
+        "title": "CalibrationInfo",
+        "type": "object"
+      },
+      "CalibrationSubmit": {
+        "additionalProperties": false,
+        "description": "POST /calibrations request body.",
+        "properties": {
+          "calibration_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_.\\-]+$",
+            "title": "Calibration Id",
+            "type": "string"
+          },
+          "config_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Config Id",
+            "type": "string"
+          },
+          "dataset_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "n_posterior_samples": {
+            "default": 1024,
+            "maximum": 16384.0,
+            "minimum": 64.0,
+            "title": "N Posterior Samples",
+            "type": "integer"
+          },
+          "n_waves": {
+            "default": 4,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "N Waves",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calibration_id",
+          "dataset_id",
+          "config_id"
+        ],
+        "title": "CalibrationSubmit",
+        "type": "object"
+      },
+      "CalibrationSubmitResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "calibration_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_.\\-]+$",
+            "title": "Calibration Id",
+            "type": "string"
+          },
+          "deduplicated": {
+            "default": false,
+            "title": "Deduplicated",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "calibration_id",
+          "status"
+        ],
+        "title": "CalibrationSubmitResponse",
+        "type": "object"
+      },
+      "CalibrationSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "calibration_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_.\\-]+$",
+            "title": "Calibration Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "calibration_id",
+          "status",
+          "created_at"
+        ],
+        "title": "CalibrationSummary",
+        "type": "object"
+      },
       "CancelResponse": {
         "additionalProperties": false,
         "properties": {
@@ -235,6 +434,315 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "OptimizationInfo": {
+        "additionalProperties": false,
+        "description": "GET /optimizations/{id} response.",
+        "properties": {
+          "allocation_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allocation Key"
+          },
+          "calibration_id": {
+            "title": "Calibration Id",
+            "type": "string"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "config_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Config Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "dataset_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "kpi": {
+            "title": "Kpi",
+            "type": "string"
+          },
+          "manifest_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manifest Key"
+          },
+          "mode": {
+            "enum": [
+              "best_mean",
+              "robust_minimax"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "n_alloc": {
+            "title": "N Alloc",
+            "type": "integer"
+          },
+          "optimization_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_.\\-]+$",
+            "title": "Optimization Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total_budget": {
+            "title": "Total Budget",
+            "type": "number"
+          },
+          "worst_case_bound_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Case Bound Key"
+          }
+        },
+        "required": [
+          "optimization_id",
+          "dataset_id",
+          "config_id",
+          "calibration_id",
+          "mode",
+          "kpi",
+          "n_alloc",
+          "total_budget",
+          "status",
+          "created_at"
+        ],
+        "title": "OptimizationInfo",
+        "type": "object"
+      },
+      "OptimizationSubmit": {
+        "additionalProperties": false,
+        "description": "POST /optimizations request body.",
+        "properties": {
+          "calibration_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Calibration Id",
+            "type": "string"
+          },
+          "config_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Config Id",
+            "type": "string"
+          },
+          "dataset_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "kpi": {
+            "default": "total_sales",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Kpi",
+            "type": "string"
+          },
+          "max_iter": {
+            "default": 200,
+            "maximum": 5000.0,
+            "minimum": 1.0,
+            "title": "Max Iter",
+            "type": "integer"
+          },
+          "mode": {
+            "default": "best_mean",
+            "enum": [
+              "best_mean",
+              "robust_minimax"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "n_alloc": {
+            "maximum": 256.0,
+            "minimum": 1.0,
+            "title": "N Alloc",
+            "type": "integer"
+          },
+          "n_posterior_samples": {
+            "default": 32,
+            "maximum": 1024.0,
+            "minimum": 1.0,
+            "title": "N Posterior Samples",
+            "type": "integer"
+          },
+          "nroy_samples_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nroy Samples Key"
+          },
+          "optimization_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_.\\-]+$",
+            "title": "Optimization Id",
+            "type": "string"
+          },
+          "total_budget": {
+            "exclusiveMinimum": 0.0,
+            "title": "Total Budget",
+            "type": "number"
+          }
+        },
+        "required": [
+          "optimization_id",
+          "dataset_id",
+          "config_id",
+          "calibration_id",
+          "n_alloc",
+          "total_budget"
+        ],
+        "title": "OptimizationSubmit",
+        "type": "object"
+      },
+      "OptimizationSubmitResponse": {
+        "additionalProperties": false,
+        "description": "202 response for POST /optimizations.",
+        "properties": {
+          "deduplicated": {
+            "default": false,
+            "title": "Deduplicated",
+            "type": "boolean"
+          },
+          "optimization_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_.\\-]+$",
+            "title": "Optimization Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "optimization_id",
+          "status"
+        ],
+        "title": "OptimizationSubmitResponse",
+        "type": "object"
+      },
+      "OptimizationSummary": {
+        "additionalProperties": false,
+        "description": "Row in GET /optimizations.",
+        "properties": {
+          "calibration_id": {
+            "title": "Calibration Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "best_mean",
+              "robust_minimax"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "optimization_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_.\\-]+$",
+            "title": "Optimization Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "optimization_id",
+          "calibration_id",
+          "mode",
+          "status",
+          "created_at"
+        ],
+        "title": "OptimizationSummary",
         "type": "object"
       },
       "RunInfo": {
@@ -544,6 +1052,130 @@
         "title": "RunSummary",
         "type": "object"
       },
+      "ScenarioInfo": {
+        "additionalProperties": false,
+        "description": "GET /scenarios/{id} response.",
+        "properties": {
+          "acknowledged_extrapolation": {
+            "title": "Acknowledged Extrapolation",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "scenario_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_.\\-]+$",
+            "title": "Scenario Id",
+            "type": "string"
+          },
+          "spend_multipliers": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Spend Multipliers",
+            "type": "object"
+          },
+          "support_class": {
+            "enum": [
+              "in_sample",
+              "interpolation",
+              "extrapolation",
+              "unknown"
+            ],
+            "title": "Support Class",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario_id",
+          "description",
+          "spend_multipliers",
+          "acknowledged_extrapolation",
+          "support_class",
+          "created_at"
+        ],
+        "title": "ScenarioInfo",
+        "type": "object"
+      },
+      "ScenarioSubmit": {
+        "additionalProperties": false,
+        "description": "POST /scenarios request body.",
+        "properties": {
+          "acknowledged_extrapolation": {
+            "default": false,
+            "title": "Acknowledged Extrapolation",
+            "type": "boolean"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 512,
+            "title": "Description",
+            "type": "string"
+          },
+          "scenario_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_.\\-]+$",
+            "title": "Scenario Id",
+            "type": "string"
+          },
+          "spend_multipliers": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Spend Multipliers",
+            "type": "object"
+          }
+        },
+        "required": [
+          "scenario_id"
+        ],
+        "title": "ScenarioSubmit",
+        "type": "object"
+      },
+      "ScenarioSummary": {
+        "additionalProperties": false,
+        "description": "Row in GET /scenarios.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "scenario_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_.\\-]+$",
+            "title": "Scenario Id",
+            "type": "string"
+          },
+          "support_class": {
+            "enum": [
+              "in_sample",
+              "interpolation",
+              "extrapolation",
+              "unknown"
+            ],
+            "title": "Support Class",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario_id",
+          "support_class",
+          "created_at"
+        ],
+        "title": "ScenarioSummary",
+        "type": "object"
+      },
       "StoredFrame": {
         "description": "One parquet file stored under the dataset prefix.",
         "properties": {
@@ -617,6 +1249,224 @@
         "title": "StoredYamlFile",
         "type": "object"
       },
+      "StudyInfo": {
+        "additionalProperties": false,
+        "description": "GET /studies/{id} response.",
+        "properties": {
+          "calibration_id": {
+            "title": "Calibration Id",
+            "type": "string"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "kind": {
+            "enum": [
+              "sobol",
+              "morris",
+              "lhs",
+              "uq",
+              "hm_wave",
+              "power",
+              "prior_sensitivity"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "manifest_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manifest Key"
+          },
+          "n_samples": {
+            "title": "N Samples",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "study_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_.\\-]+$",
+            "title": "Study Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "study_id",
+          "kind",
+          "calibration_id",
+          "n_samples",
+          "status",
+          "created_at"
+        ],
+        "title": "StudyInfo",
+        "type": "object"
+      },
+      "StudySubmit": {
+        "additionalProperties": false,
+        "description": "POST /studies request body.",
+        "properties": {
+          "calibration_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Calibration Id",
+            "type": "string"
+          },
+          "config_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Id"
+          },
+          "dataset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Id"
+          },
+          "extras": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Extras",
+            "type": "object"
+          },
+          "kind": {
+            "enum": [
+              "sobol",
+              "morris",
+              "lhs",
+              "uq",
+              "hm_wave",
+              "power",
+              "prior_sensitivity"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "n_samples": {
+            "default": 256,
+            "maximum": 65536.0,
+            "minimum": 16.0,
+            "title": "N Samples",
+            "type": "integer"
+          },
+          "study_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_.\\-]+$",
+            "title": "Study Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "study_id",
+          "kind",
+          "calibration_id"
+        ],
+        "title": "StudySubmit",
+        "type": "object"
+      },
+      "StudySummary": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "sobol",
+              "morris",
+              "lhs",
+              "uq",
+              "hm_wave",
+              "power",
+              "prior_sensitivity"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "study_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_.\\-]+$",
+            "title": "Study Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "study_id",
+          "kind",
+          "status",
+          "created_at"
+        ],
+        "title": "StudySummary",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -669,16 +1519,35 @@
     "/calibrations": {
       "get": {
         "operationId": "list_calibrations_calibrations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": {
-                      "type": "string"
-                    },
-                    "type": "object"
+                    "$ref": "#/components/schemas/CalibrationSummary"
                   },
                   "title": "Response List Calibrations Calibrations Get",
                   "type": "array"
@@ -686,6 +1555,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Calibrations",
@@ -694,18 +1573,172 @@
         ]
       },
       "post": {
-        "operationId": "create_calibration_calibrations_post",
+        "operationId": "submit_calibration_calibrations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalibrationSubmit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalibrationSubmitResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Calibration",
+        "tags": [
+          "calibrations"
+        ]
+      }
+    },
+    "/calibrations/{cal_id}/publish": {
+      "post": {
+        "description": "Evaluate the publish gate and return its decision.\n\nOn failure returns 409 with the gate payload so the UI can render\nwhich checks failed. On success returns 200 with the same payload\nplus ``published: true`` -- the gate fires from day one, per the\nplan's \"enforced from day one\" rule.",
+        "operationId": "publish_calibrations__cal_id__publish_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cal_id",
+            "required": true,
+            "schema": {
+              "title": "Cal Id",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Publish Calibrations  Cal Id  Publish Post",
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
-        "summary": "Create Calibration",
+        "summary": "Publish",
+        "tags": [
+          "calibrations-validation"
+        ]
+      }
+    },
+    "/calibrations/{cal_id}/validation": {
+      "get": {
+        "description": "Return every validation report found for the calibration.\n\nMissing reports are listed by name under ``missing``; present ones\nare returned in full. The response is UI-ready without any further\nprocessing.",
+        "operationId": "get_validation_calibrations__cal_id__validation_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cal_id",
+            "required": true,
+            "schema": {
+              "title": "Cal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Validation Calibrations  Cal Id  Validation Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Validation",
+        "tags": [
+          "calibrations-validation"
+        ]
+      }
+    },
+    "/calibrations/{calibration_id}": {
+      "get": {
+        "operationId": "get_calibration_calibrations__calibration_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "calibration_id",
+            "required": true,
+            "schema": {
+              "title": "Calibration Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalibrationInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Calibration",
         "tags": [
           "calibrations"
         ]
@@ -1050,16 +2083,35 @@
     "/optimizations": {
       "get": {
         "operationId": "list_optimizations_optimizations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": {
-                      "type": "string"
-                    },
-                    "type": "object"
+                    "$ref": "#/components/schemas/OptimizationSummary"
                   },
                   "title": "Response List Optimizations Optimizations Get",
                   "type": "array"
@@ -1067,6 +2119,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Optimizations",
@@ -1075,7 +2137,111 @@
         ]
       },
       "post": {
-        "operationId": "create_optimization_optimizations_post",
+        "operationId": "submit_optimization_optimizations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptimizationSubmit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptimizationSubmitResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Optimization",
+        "tags": [
+          "optimizations"
+        ]
+      }
+    },
+    "/optimizations/{optimization_id}": {
+      "get": {
+        "operationId": "get_optimization_optimizations__optimization_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "optimization_id",
+            "required": true,
+            "schema": {
+              "title": "Optimization Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptimizationInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Optimization",
+        "tags": [
+          "optimizations"
+        ]
+      }
+    },
+    "/optimizations/{optimization_id}/artifacts/{artifact_name}": {
+      "get": {
+        "description": "Stream bytes of a named optimization artifact. Mirrors the run\nartifact endpoint: client-side decodes parquet/JSON.",
+        "operationId": "get_optimization_artifact_optimizations__optimization_id__artifacts__artifact_name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "optimization_id",
+            "required": true,
+            "schema": {
+              "title": "Optimization Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "artifact_name",
+            "required": true,
+            "schema": {
+              "title": "Artifact Name",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -1084,9 +2250,19 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
-        "summary": "Create Optimization",
+        "summary": "Get Optimization Artifact",
         "tags": [
           "optimizations"
         ]
@@ -1231,6 +2407,103 @@
         ]
       }
     },
+    "/runs/{run_id}/artifacts": {
+      "get": {
+        "description": "Return the ``{logical_name: object_key}`` map from the run manifest.\n\nThe manifest is authoritative -- listing object-store keys under\n``runs/{id}/`` would also surface intermediates, but artifacts declared\nin the manifest are the contract the run publishes.",
+        "operationId": "list_artifacts_runs__run_id__artifacts_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response List Artifacts Runs  Run Id  Artifacts Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Artifacts",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/runs/{run_id}/artifacts/{artifact_name}": {
+      "get": {
+        "description": "Stream bytes of a named artifact. Client-side decodes parquet/JSON/CSV.\n\nLooks up the artifact's object key via the run manifest so the HTTP path\nis decoupled from storage layout. ``artifact_name`` must match a key in\n``manifest.artifacts`` -- arbitrary store keys are not fetchable here.",
+        "operationId": "get_artifact_runs__run_id__artifacts__artifact_name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "artifact_name",
+            "required": true,
+            "schema": {
+              "title": "Artifact Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Artifact",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
     "/runs/{run_id}/cancel": {
       "post": {
         "operationId": "cancel_run_runs__run_id__cancel_post",
@@ -1317,16 +2590,35 @@
     "/scenarios": {
       "get": {
         "operationId": "list_scenarios_scenarios_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": {
-                      "type": "string"
-                    },
-                    "type": "object"
+                    "$ref": "#/components/schemas/ScenarioSummary"
                   },
                   "title": "Response List Scenarios Scenarios Get",
                   "type": "array"
@@ -1334,6 +2626,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Scenarios",
@@ -1343,14 +2645,36 @@
       },
       "post": {
         "operationId": "create_scenario_scenarios_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScenarioSubmit"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioInfo"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Create Scenario",
@@ -1359,19 +2683,80 @@
         ]
       }
     },
+    "/scenarios/{scenario_id}": {
+      "get": {
+        "operationId": "get_scenario_scenarios__scenario_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Scenario",
+        "tags": [
+          "scenarios"
+        ]
+      }
+    },
     "/studies": {
       "get": {
         "operationId": "list_studies_studies_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": {
-                      "type": "string"
-                    },
-                    "type": "object"
+                    "$ref": "#/components/schemas/StudySummary"
                   },
                   "title": "Response List Studies Studies Get",
                   "type": "array"
@@ -1379,6 +2764,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Studies",
@@ -1387,18 +2782,82 @@
         ]
       },
       "post": {
-        "operationId": "create_study_studies_post",
+        "operationId": "submit_study_studies_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudySubmit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Study",
+        "tags": [
+          "studies"
+        ]
+      }
+    },
+    "/studies/{study_id}": {
+      "get": {
+        "operationId": "get_study_studies__study_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "study_id",
+            "required": true,
+            "schema": {
+              "title": "Study Id",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/StudyInfo"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
-        "summary": "Create Study",
+        "summary": "Get Study",
         "tags": [
           "studies"
         ]

@@ -11,7 +11,7 @@ dependencies = [
     "redis[hiredis]>=5.0",
     "boto3>=1.35",
     "structlog>=24.4",
-    "abm[inference]",       # JAX + numpyro + sbijax + blackjax
+    "abm[inference,sbi]",   # JAX + numpyro + blackjax + PyTorch-based sbi
     "abm-contracts",
 ]
 

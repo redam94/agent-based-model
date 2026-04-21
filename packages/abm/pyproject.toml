@@ -30,7 +30,13 @@ inference = [
     "scipy>=1.13",
     "numpyro>=0.15",
     "blackjax>=1.2",
-    "sbijax>=0.3.2",
+]
+
+# SBI (SNPE) runs on PyTorch out-of-process from the JAX kernel. Kept in its
+# own extra because torch is ~2GB and only the worker needs it for T3.26+.
+sbi = [
+    "sbi>=0.23",
+    "torch>=2.2",
 ]
 
 dev = [

@@ -23,7 +23,10 @@ from abm.kernel.progress import Cancelled
 from arq.connections import RedisSettings
 
 from .progress import RedisCancelFlag, RedisProgressPublisher
+from .tasks.run_calibration_task import run_calibration_task
+from .tasks.run_optimization_task import run_optimization_task
 from .tasks.run_simulation import SimulationRequest, run_simulation
+from .tasks.run_study_task import run_study_task
 
 log = logging.getLogger("abm_worker")
 
@@ -137,7 +140,13 @@ async def on_shutdown(_ctx: dict[str, Any]) -> None:
 class WorkerSettings:
     """arq WorkerSettings; ``arq abm_worker.worker.WorkerSettings`` reads this."""
 
-    functions: ClassVar[list[Any]] = [run_simulation_task, noop]
+    functions: ClassVar[list[Any]] = [
+        run_simulation_task,
+        run_optimization_task,
+        run_study_task,
+        run_calibration_task,
+        noop,
+    ]
     max_jobs: ClassVar[int] = int(os.environ.get("ABM_WORKER_MAX_JOBS", "4"))
     redis_settings: ClassVar[RedisSettings] = _redis_settings()
     on_startup = staticmethod(on_startup)

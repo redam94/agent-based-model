@@ -20,7 +20,7 @@
 | Kernel | **JAX + equinox** | Autodiff → analytic FIM / Jacobian; `vmap` for CRN; `pmap` for geo |
 | Obs layer | **NumPyro** | Hierarchical priors; plays with JAX |
 | Point-estimate | **optax** (L-BFGS / CMA-ES) | JAX-native |
-| Posterior (primary) | **SBI / SNPE via `sbijax`** | Amortised, off-the-shelf, handles high-dim |
+| Posterior (primary) | **SBI / SNPE via `sbi` (PyTorch)** | Amortised, off-the-shelf, handles high-dim. JAX-native `sbijax` is incompatible with JAX 0.10; `sbi` (mackelab) is the mature alternative and runs in its own process. |
 | Posterior (obs-layer) | **BlackJAX HMC** | Exact where observation is differentiable |
 | NROY / search-space | **History matching** with GP emulator between waves | Narrows prior for SBI; honest counterfactual bound |
 | Validation | Hypothesis + SBC + TARP | Property tests + posterior calibration |
@@ -54,10 +54,10 @@ Goal: monorepo boots, CI green, Docker compose stack healthy. No legacy parity m
 | ID | Size | Title | Deps | Exit criteria |
 |----|------|-------|------|---------------|
 | T0.1 | S | Create monorepo skeleton (`apps/{frontend,backend,worker}`, `packages/{abm,contracts}`, `infra/{docker,compose,k8s}`, `scripts/`, `docs/`) | — | Directories exist with stub `__init__.py`/README; `tree -L 3` in PR description |
-| T0.2 | S | Workspace `pyproject.toml` with `uv` workspace + `ruff` + `mypy --strict` + `pytest` config; add JAX, equinox, numpyro, sbijax, blackjax, optax, jaxtyping as `packages/abm` deps | T0.1 | `uv sync` succeeds; `uv run ruff check` passes on stub |
+| T0.2 | S | Workspace `pyproject.toml` with `uv` workspace + `ruff` + `mypy --strict` + `pytest` config; add JAX, equinox, numpyro, blackjax, optax, jaxtyping as `packages/abm[inference]` deps; `sbi`+`torch` gated behind `packages/abm[sbi]` | T0.1 | `uv sync` succeeds; `uv run ruff check` passes on stub |
 | T0.3 | S | Pre-commit config (ruff, mypy, trailing-whitespace, check-added-large-files, check-yaml) | T0.2 | `pre-commit run --all-files` green |
 | T0.4 | M | GitHub Actions CI: lint + typecheck + unit test matrix for `packages/abm` on py3.11/3.12; JAX CPU backend in CI | T0.2 | CI green on a trivial test |
-| T0.5 | M | Dockerfile.api (FastAPI+uv), Dockerfile.worker (arq+uv+JAX), Dockerfile.frontend (node+vite); multi-stage builds. Heavy ML stack (JAX/numpyro/sbijax/blackjax/scipy) gated behind `abm[inference]` extra so only the worker pulls it | T0.1 | Each image builds locally; api < 800 MB; worker ≤ 4 GB is acceptable (scientific Python stack is genuinely large — shrinkage is a follow-up) |
+| T0.5 | M | Dockerfile.api (FastAPI+uv), Dockerfile.worker (arq+uv+JAX+PyTorch); multi-stage builds. Heavy ML stack gated behind extras: `abm[inference]` (JAX/numpyro/blackjax/scipy) + `abm[sbi]` (sbi+torch) — only the worker pulls either | T0.1 | Each image builds locally; api < 800 MB; worker ≤ 6 GB acceptable (torch + scipy stack) |
 | T0.6 | M | `infra/compose/docker-compose.dev.yml` with api, worker, redis, minio | T0.5 | `docker compose up` brings all services healthy; `curl localhost:8000/health` returns 200 |
 | T0.7 | S | Makefile: `make dev` (compose up), `make lint`, `make test`, `make typecheck`, `make clean` | T0.6 | Each target runs |
 
@@ -115,7 +115,7 @@ Goal: FastAPI + arq + Redis + object store serve the JAX kernel end-to-end; SSE 
 
 ## P3 — Calibration: HM → SBI pipeline
 
-Goal: honest posterior + NROY + diagnostic card on every calibration. Two-stage pipeline: **history matching narrows the search space**, then **SBI (SNPE via `sbijax`) trains the posterior within NROY**.
+Goal: honest posterior + NROY + diagnostic card on every calibration. Two-stage pipeline: **history matching narrows the search space**, then **SBI (SNPE via `sbi` / PyTorch) trains the posterior within NROY**. SBI runs in its own process — PyTorch, not JAX — invoked by the worker via an arq task that shells out; the rest of the calibration stack stays JAX-native.
 
 ### 3a. Observation model + SMM screening path
 
@@ -130,7 +130,7 @@ Goal: honest posterior + NROY + diagnostic card on every calibration. Two-stage 
 | T3.7 | S | Analytic inverse-variance weight for survey block `w_t = n_t / [p̂_t(1 − p̂_t)]` | T3.1, T3.4 | Weighting matches closed form |
 | T3.8 | M | MIDAS nuisance weights jointly estimated with structural θ | T3.2, T3.6 | Sample calibration produces weights in `[0,1]` summing to 1 |
 | T3.9 | S | Panel post-stratification via `panel_weights.csv` | T3.4 | Passing panel weights shifts survey moment in expected direction |
-| T3.10 | M | Point-estimate calibration task `run_calibration_smm` — `optax` L-BFGS or CMA-ES from ≥ 20 seeds; multi-start equifinality card | T2.7, T1.10, T3.6 | Produces `equifinality_card.json` with end-point clusters + per-cluster CF predictions |
+| T3.10 | M | Point-estimate calibration task `run_calibration_smm` — `optax` Adam on sigmoid/softplus-transformed flat space, multi-start from ≥ 20 seeds, equifinality card clusters endpoints by loss neighbourhood. **Per-cluster CF predictions defer to T5.5 / T5.7** (requires `Scenario` machinery) | T2.7, T1.10, T3.6 | Produces `equifinality_card.json` with end-point clusters; CF predictions land in a follow-up when Scenario ships |
 | T3.11 | S | Huber / trimmed MSE options on loss; feature flag | T3.6 | Config flag; regression on MSE baseline |
 | T3.12 | M | K-seed CRN averaging via `vmap`; optimizer stops when σ(loss) < δ | T1.11, T3.10 | Variance reported alongside loss |
 
@@ -156,7 +156,7 @@ Goal: honest posterior + NROY + diagnostic card on every calibration. Two-stage 
 | T3.23 | L | History matching core `calibration/hm/` — implausibility `I(θ) = max_k |m_obs − E[m_sim\|θ]| / √(Var_obs + Var_sim + Var_disc)`; wave runner; NROY retention at `I < 3` | T3.6, T1.11 | Wave produces `nroy_samples.parquet`; ratio of NROY / prior shrinks across waves on synthetic data |
 | T3.24 | L | GP emulator between HM waves `emulators/gp.py` — fitted on current NROY, proposes next wave | T3.23 | Emulator RMSE < 5% on held-out points within NROY; next-wave retention rate > previous wave |
 | T3.25 | M | HM wave task `run_hm_wave` — loops until budget or NROY stable | T2.7, T3.23, T3.24 | Full HM run end-to-end on synthetic data; 3–5 waves typical |
-| T3.26 | L | SBI integration via `sbijax` — SNPE on (θ, x) pairs drawn from NROY; normalising flow posterior `q_φ(θ \| x)`; embedding net over summary statistics | T3.25 | Posterior flow trained; samples produced; `sbi_posterior.pkl` + `sbi_samples.parquet` artifacts |
+| T3.26 | L | SBI integration via `sbi` (PyTorch) — subprocess task: load (θ, x) pairs from NROY wave, train SNPE normalising-flow posterior `q_φ(θ \| x)`, embedding net over summary statistics, pickle out. JAX kernel simulates (θ, x); PyTorch trains the flow. No shared state, no JAX-version coupling | T3.25 | Posterior flow trained; samples produced; `sbi_posterior.pkl` + `sbi_samples.parquet` artifacts |
 | T3.27 | M | Hierarchical SBI — multilevel posterior flow respecting brand × region plate structure | T3.26, T1.12 | Per-cell posteriors produced; pool-level hyperpriors learned |
 | T3.28 | M | Obs-layer BlackJAX HMC — conditional on a structural draw from SBI, sample obs-layer params (sales noise σ, MIDAS weights) exactly; nested inside SBI loop | T3.26, T3.1 | HMC runs without divergences on toy obs-layer; chain ESS > 400 |
 | T3.29 | M | Posterior artifact writer — `posterior.parquet`, credible intervals, ESS / R̂ diagnostics | T3.26, T3.28 | Artifacts present; diagnostics computed |

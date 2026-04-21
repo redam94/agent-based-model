@@ -5,7 +5,9 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Annotated
 
-from abm.io.object_store import ObjectStore, S3ObjectStore
+from pathlib import Path
+
+from abm.io.object_store import LocalObjectStore, ObjectStore, S3ObjectStore
 from fastapi import Depends
 
 from ..metadata import MetadataStore
@@ -24,11 +26,8 @@ def get_settings() -> Settings:
 @lru_cache(maxsize=1)
 def _object_store_singleton() -> ObjectStore:
     s = _settings_singleton()
-    # If no S3 endpoint is configured, fall back to a local directory for dev/test.
-    if s.s3_endpoint_url is None and not s.s3_bucket.startswith("s3://"):
-        # Check env flag explicitly: anything with S3_ENDPOINT_URL unset defaults to local.
-        # Default is to assume S3 is available (compose sets S3_ENDPOINT_URL=http://minio:9000).
-        pass
+    if s.s3_endpoint_url is None:
+        return LocalObjectStore(root=Path(s.local_store_root))
     return S3ObjectStore(bucket=s.s3_bucket, endpoint_url=s.s3_endpoint_url, region_name=s.aws_region)
 
 

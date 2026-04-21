@@ -174,12 +174,18 @@ class BrandSalesTarget(pa.DataFrameModel):
 
 
 class BrandShareTarget(pa.DataFrameModel):
-    """Observed market share per (period, brand, region), in [0, 1]."""
+    """Observed market share per (period, brand, region), in [0, 1].
+
+    ``n_panel`` is optional: scanner-derived shares carry no panel count,
+    whereas survey-derived shares do. The loader fills a default and emits
+    a diagnostic when the column is absent (see :mod:`abm.io.targets`).
+    """
 
     period: Series[int] = pa.Field(ge=0)
     brand: Series[str]
     region: Series[str]
     share: Series[float] = pa.Field(ge=0.0, le=1.0)
+    n_panel: Series[int] | None = pa.Field(gt=0)
 
     class Config:
         strict = True
@@ -192,7 +198,7 @@ class FunnelTarget(pa.DataFrameModel):
 
     ``n_panel`` is the panel size backing each estimate; it enters the SMM
     loss via the analytic inverse-variance weight ``w = n / [p(1-p)]``.
-    The loader fills a safe default + raises a diagnostic warning when
+    Optional here so the loader can fill a default + emit a diagnostic when
     missing — never silently assume survey variance.
     """
 
@@ -201,7 +207,7 @@ class FunnelTarget(pa.DataFrameModel):
     region: Series[str]
     state_var: Series[str] = pa.Field(isin=["awareness", "consideration", "purchase_intent"])
     value: Series[float] = pa.Field(ge=0.0, le=1.0)
-    n_panel: Series[int] = pa.Field(gt=0, description="Panel size for variance weighting.")
+    n_panel: Series[int] | None = pa.Field(gt=0)
 
     class Config:
         strict = True

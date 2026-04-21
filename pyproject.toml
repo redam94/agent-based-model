@@ -72,6 +72,9 @@ ignore = [
 "apps/worker/**"  = []
 # Pandera DSL: `unique = [...]` on a nested Config class is not a mutable default.
 "packages/abm/src/abm/io/schemas.py" = ["RUF012"]
+# Torch-dependent paths import torch / sbi lazily so non-torch call sites
+# don't pay the cost at module load. Function-local imports are intentional.
+"packages/abm/src/abm/calibration/sbi/train.py" = ["PLC0415"]
 
 [tool.ruff.format]
 docstring-code-format = true
@@ -113,8 +116,10 @@ module = [
     "equinox.*",
     "numpyro",
     "numpyro.*",
-    "sbijax",
-    "sbijax.*",
+    "sbi",
+    "sbi.*",
+    "torch",
+    "torch.*",
     "blackjax",
     "blackjax.*",
     "optax",
@@ -127,6 +132,8 @@ module = [
     "boto3.*",
     "botocore",
     "botocore.*",
+    "scipy",
+    "scipy.*",
 ]
 ignore_missing_imports = true
 

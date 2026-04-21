@@ -21,9 +21,16 @@ class Settings(BaseSettings):
     redis_url: str = Field(default="redis://redis:6379/0", alias="REDIS_URL")
 
     # ---- Object store ----
+    # When S3_ENDPOINT_URL is unset, fall back to a local filesystem store
+    # rooted at ``local_store_root``. Dev/compose sets ``S3_ENDPOINT_URL`` so
+    # this branch is a dev-without-minio convenience.
     s3_endpoint_url: str | None = Field(default=None, alias="S3_ENDPOINT_URL")
     s3_bucket: str = Field(default="abm", alias="S3_BUCKET")
     aws_region: str = Field(default="us-east-1", alias="AWS_DEFAULT_REGION")
+    local_store_root: Path = Field(
+        default=Path("/tmp/abm_object_store"),
+        alias="ABM_LOCAL_STORE_ROOT",
+    )
 
     # ---- Metadata DB ----
     metadata_db_path: Path = Field(

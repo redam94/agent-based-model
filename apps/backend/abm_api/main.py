@@ -13,7 +13,17 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .deps.stores import get_settings
-from .routers import configs, datasets, events, runs, stubs
+from .routers import (
+    calibrations,
+    configs,
+    datasets,
+    events,
+    optimizations,
+    runs,
+    scenarios,
+    studies,
+    validation,
+)
 
 
 def _configure_logging() -> None:
@@ -50,7 +60,11 @@ def create_app() -> FastAPI:
     app.include_router(configs.router)
     app.include_router(runs.router)
     app.include_router(events.router)
-    app.include_router(stubs.router)
+    app.include_router(calibrations.router)
+    app.include_router(validation.router)
+    app.include_router(optimizations.router)
+    app.include_router(scenarios.router)
+    app.include_router(studies.router)
 
     return app
 

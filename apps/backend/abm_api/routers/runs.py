@@ -29,7 +29,7 @@ from abm_contracts import (
     RunSummary,
 )
 from arq.connections import RedisSettings, create_pool
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Response, status
 from redis.asyncio import Redis
 
 from ..deps.stores import MetadataDep, ObjectStoreDep, SettingsDep
@@ -189,6 +189,80 @@ def get_run(
     elif rec.status == "completed":
         manifest = _fetch_manifest(store, run_id)
     return _record_to_info(rec, manifest)
+
+
+_CONTENT_TYPE_BY_SUFFIX = {
+    ".parquet": "application/x-parquet",
+    ".json": "application/json",
+    ".csv": "text/csv",
+}
+
+
+def _guess_content_type(name: str) -> str:
+    for suffix, ctype in _CONTENT_TYPE_BY_SUFFIX.items():
+        if name.endswith(suffix):
+            return ctype
+    return "application/octet-stream"
+
+
+@router.get("/{run_id}/artifacts")
+def list_artifacts(
+    run_id: str,
+    metadata: MetadataDep,
+    store: ObjectStoreDep,
+) -> dict[str, str]:
+    """Return the ``{logical_name: object_key}`` map from the run manifest.
+
+    The manifest is authoritative -- listing object-store keys under
+    ``runs/{id}/`` would also surface intermediates, but artifacts declared
+    in the manifest are the contract the run publishes.
+    """
+    rec = metadata.get_run(run_id)
+    if rec is None:
+        raise HTTPException(status_code=404, detail=f"run {run_id!r} not found")
+    manifest = _fetch_manifest(store, run_id)
+    if manifest is None:
+        raise HTTPException(status_code=404, detail=f"manifest not present for run {run_id!r}")
+    return manifest.artifacts
+
+
+@router.get("/{run_id}/artifacts/{artifact_name}")
+def get_artifact(
+    run_id: str,
+    artifact_name: str,
+    metadata: MetadataDep,
+    store: ObjectStoreDep,
+) -> Response:
+    """Stream bytes of a named artifact. Client-side decodes parquet/JSON/CSV.
+
+    Looks up the artifact's object key via the run manifest so the HTTP path
+    is decoupled from storage layout. ``artifact_name`` must match a key in
+    ``manifest.artifacts`` -- arbitrary store keys are not fetchable here.
+    """
+    rec = metadata.get_run(run_id)
+    if rec is None:
+        raise HTTPException(status_code=404, detail=f"run {run_id!r} not found")
+    manifest = _fetch_manifest(store, run_id)
+    if manifest is None:
+        raise HTTPException(status_code=404, detail=f"manifest not present for run {run_id!r}")
+    object_key = manifest.artifacts.get(artifact_name)
+    if object_key is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"artifact {artifact_name!r} not in manifest (have: {sorted(manifest.artifacts)})",
+        )
+    if not store.exists(object_key):
+        raise HTTPException(
+            status_code=410,
+            detail=f"artifact {artifact_name!r} referenced by manifest but missing from store",
+        )
+    data = store.get_bytes(object_key)
+    ctype = _guess_content_type(object_key)
+    return Response(
+        content=data,
+        media_type=ctype,
+        headers={"Content-Disposition": f'inline; filename="{artifact_name}"'},
+    )
 
 
 @router.post("/{run_id}/cancel", response_model=CancelResponse)
