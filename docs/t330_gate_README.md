@@ -1,13 +1,17 @@
 # T3.30 recovery gate — results
 
-Two JSON reports in this folder:
+Three JSON reports in this folder:
 
 * **`t330_gate_report.json`** — canonical, **per-round SBI** (T3.30's original
   framing: fresh SNPE trained for every test `theta_star`).
 * **`t330_gate_report_amortised.json`** — one SNPE shared across all rounds
   (amortised SBC approximation; ~10x cheaper).
+* **`t330_gate_report_hm.json`** — **HM-preshrunk per-round SBI**. For each
+  `theta_star`, 3 history-matching waves narrow the prior to the NROY around
+  that `x_obs`; SNPE then trains on the NROY-concentrated pool. Addresses the
+  prior-tail over-confidence failure mode seen in the un-shrunk gates.
 
-Both use the same kernel (horizon=12, B=2, R=1, K=2, N=16), 24 parameters,
+All use the same kernel (horizon=12, B=2, R=1, K=2, N=16), 24 parameters,
 120 moments, N_rounds=50.
 
 ## Status
@@ -77,7 +81,31 @@ calibration-stack choices the P3 pipeline owns.
     --n-posterior-samples 300 \
     --point-tol 2.5 --coverage-tol 0.15 --max-error-tol 5.0 \
     --output docs/t330_gate_report_amortised.json
+
+# HM-preshrunk gate (~25 min)
+.venv/bin/python scripts/run_t330_gate.py \
+    --n-rounds 50 --n-train 300 --max-epochs 150 \
+    --n-posterior-samples 300 \
+    --point-tol 2.5 --coverage-tol 0.15 --max-error-tol 5.0 \
+    --hm-waves 3 \
+    --output docs/t330_gate_report_hm.json
 ```
 
 The script's exit code is `0` only when all three criteria pass — useful for
 CI.
+
+### HM pre-shrinkage details
+
+`--hm-waves N` runs N history-matching waves before SNPE training on each
+round. Each wave draws candidates (from the prior on wave 1, from a
+Gaussian around the previous wave's NROY after that), simulates moments,
+computes implausibility against `x_obs` under a variance budget calibrated
+from the prior-predictive pool (25% of per-moment variance, floored at
+(5% mean magnitude)²), and retains candidates with implausibility ≤ 3.
+
+Accumulated NROY candidates across all waves become the SNPE training
+pool; when the pool drops below 100 points (pathologically tight NROY),
+it's backfilled with fresh prior samples so SNPE has enough data to fit a
+stable flow. HM mode forces `sample_with='mcmc'` because flows trained on
+the small NROY-concentrated pools occasionally leak outside the prior box
+and `sample_with='direct'` rejection sampling can then hang.

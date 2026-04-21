@@ -44,6 +44,8 @@ studies/
 .env.local
 *.parquet.local
 
+!packages/abm/src/abm/studies/
+
 # uv
 .uv/
 uv.lock
