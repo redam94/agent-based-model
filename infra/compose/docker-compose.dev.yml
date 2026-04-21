@@ -56,6 +56,7 @@ services:
       AWS_ACCESS_KEY_ID: minio
       AWS_SECRET_ACCESS_KEY: minio123
       AWS_DEFAULT_REGION: us-east-1
+      ABM_METADATA_DB: /tmp/abm/metadata.sqlite3
     ports:
       - "8000:8000"
     depends_on:
@@ -63,6 +64,8 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
+    volumes:
+      - abm-metadata:/tmp/abm
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status==200 else 1)"]
       interval: 5s
@@ -82,10 +85,14 @@ services:
       AWS_SECRET_ACCESS_KEY: minio123
       AWS_DEFAULT_REGION: us-east-1
       JAX_PLATFORMS: cpu
+      ABM_METADATA_DB: /tmp/abm/metadata.sqlite3
     depends_on:
       redis:
         condition: service_healthy
+    volumes:
+      - abm-metadata:/tmp/abm
 
 volumes:
   redis-data:
   minio-data:
+  abm-metadata:

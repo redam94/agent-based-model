@@ -1,0 +1,298 @@
+"""SQLite metadata store for datasets, configs, runs.
+
+Artifact bytes live in the object store; this database just indexes IDs
+and status so ``GET`` endpoints don't have to scan S3. Schema is tiny
+and idempotent -- safe to run :func:`init_db` at startup.
+
+Why SQLite: one process (the api) writes; the worker writes status
+updates. Contention is negligible at our scale. WAL mode lets readers
+and writers coexist without locking. Switching to Postgres later is a
+drop-in via SQLAlchemy, but that's premature.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS datasets (
+    dataset_id  TEXT PRIMARY KEY,
+    fingerprint TEXT NOT NULL,
+    name        TEXT,
+    created_at  TEXT NOT NULL,
+    frames_json TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS configs (
+    config_id   TEXT PRIMARY KEY,
+    fingerprint TEXT NOT NULL,
+    name        TEXT,
+    created_at  TEXT NOT NULL,
+    files_json  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS runs (
+    run_id       TEXT PRIMARY KEY,
+    dataset_id   TEXT NOT NULL,
+    config_id    TEXT NOT NULL,
+    scenario_id  TEXT,
+    seed         INTEGER NOT NULL,
+    status       TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    completed_at TEXT,
+    error        TEXT,
+    manifest_key TEXT,
+    FOREIGN KEY (dataset_id) REFERENCES datasets(dataset_id),
+    FOREIGN KEY (config_id)  REFERENCES configs(config_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_runs_status_created  ON runs(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_runs_dataset         ON runs(dataset_id, created_at DESC);
+"""
+
+
+def _utc_now_iso() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+@dataclass(frozen=True)
+class DatasetRecord:
+    dataset_id: str
+    fingerprint: str
+    name: str | None
+    created_at: datetime
+    frames: list[dict[str, object]]        # [{kind, object_key, size_bytes, n_rows}, ...]
+
+
+@dataclass(frozen=True)
+class ConfigRecord:
+    config_id: str
+    fingerprint: str
+    name: str | None
+    created_at: datetime
+    files: list[dict[str, object]]          # [{filename, object_key, size_bytes}, ...]
+
+
+@dataclass(frozen=True)
+class RunRecord:
+    run_id: str
+    dataset_id: str
+    config_id: str
+    scenario_id: str | None
+    seed: int
+    status: str
+    created_at: datetime
+    completed_at: datetime | None
+    error: str | None
+    manifest_key: str | None
+
+
+class MetadataStore:
+    """Thin wrapper around ``sqlite3.Connection``.
+
+    A new connection per call -- SQLite with WAL is cheap to open, and
+    this avoids thread-safety headaches when FastAPI runs handlers in
+    the worker threadpool.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self._path = Path(path)
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        with self._conn() as conn:
+            conn.executescript(_SCHEMA)
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.commit()
+
+    @contextmanager
+    def _conn(self) -> Iterator[sqlite3.Connection]:
+        conn = sqlite3.connect(self._path, isolation_level=None)
+        conn.row_factory = sqlite3.Row
+        try:
+            yield conn
+        finally:
+            conn.close()
+
+    # ------------------------------------------------------------------ datasets
+
+    def upsert_dataset(self, rec: DatasetRecord) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO datasets(dataset_id, fingerprint, name, created_at, frames_json) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    rec.dataset_id,
+                    rec.fingerprint,
+                    rec.name,
+                    rec.created_at.isoformat(timespec="seconds"),
+                    json.dumps(rec.frames),
+                ),
+            )
+
+    def get_dataset(self, dataset_id: str) -> DatasetRecord | None:
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM datasets WHERE dataset_id=?", (dataset_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        return DatasetRecord(
+            dataset_id=row["dataset_id"],
+            fingerprint=row["fingerprint"],
+            name=row["name"],
+            created_at=datetime.fromisoformat(row["created_at"]),
+            frames=json.loads(row["frames_json"]),
+        )
+
+    def list_datasets(self, *, limit: int = 50, offset: int = 0) -> list[DatasetRecord]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM datasets ORDER BY created_at DESC LIMIT ? OFFSET ?",
+                (limit, offset),
+            ).fetchall()
+        return [
+            DatasetRecord(
+                dataset_id=r["dataset_id"],
+                fingerprint=r["fingerprint"],
+                name=r["name"],
+                created_at=datetime.fromisoformat(r["created_at"]),
+                frames=json.loads(r["frames_json"]),
+            )
+            for r in rows
+        ]
+
+    # ------------------------------------------------------------------ configs
+
+    def upsert_config(self, rec: ConfigRecord) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO configs(config_id, fingerprint, name, created_at, files_json) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    rec.config_id,
+                    rec.fingerprint,
+                    rec.name,
+                    rec.created_at.isoformat(timespec="seconds"),
+                    json.dumps(rec.files),
+                ),
+            )
+
+    def get_config(self, config_id: str) -> ConfigRecord | None:
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM configs WHERE config_id=?", (config_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        return ConfigRecord(
+            config_id=row["config_id"],
+            fingerprint=row["fingerprint"],
+            name=row["name"],
+            created_at=datetime.fromisoformat(row["created_at"]),
+            files=json.loads(row["files_json"]),
+        )
+
+    def list_configs(self, *, limit: int = 50, offset: int = 0) -> list[ConfigRecord]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM configs ORDER BY created_at DESC LIMIT ? OFFSET ?",
+                (limit, offset),
+            ).fetchall()
+        return [
+            ConfigRecord(
+                config_id=r["config_id"],
+                fingerprint=r["fingerprint"],
+                name=r["name"],
+                created_at=datetime.fromisoformat(r["created_at"]),
+                files=json.loads(r["files_json"]),
+            )
+            for r in rows
+        ]
+
+    # ------------------------------------------------------------------ runs
+
+    def upsert_run(
+        self,
+        *,
+        run_id: str,
+        dataset_id: str,
+        config_id: str,
+        scenario_id: str | None,
+        seed: int,
+        status: str,
+    ) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO runs(run_id, dataset_id, config_id, scenario_id, seed, "
+                "status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (run_id, dataset_id, config_id, scenario_id, seed, status, _utc_now_iso()),
+            )
+
+    def update_run_status(
+        self,
+        run_id: str,
+        *,
+        status: str,
+        error: str | None = None,
+        manifest_key: str | None = None,
+    ) -> None:
+        completed = _utc_now_iso() if status in ("completed", "failed", "cancelled") else None
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE runs SET status=?, completed_at=?, error=?, manifest_key=COALESCE(?, manifest_key) "
+                "WHERE run_id=?",
+                (status, completed, error, manifest_key, run_id),
+            )
+
+    def get_run(self, run_id: str) -> RunRecord | None:
+        with self._conn() as conn:
+            row = conn.execute("SELECT * FROM runs WHERE run_id=?", (run_id,)).fetchone()
+        if row is None:
+            return None
+        return RunRecord(
+            run_id=row["run_id"],
+            dataset_id=row["dataset_id"],
+            config_id=row["config_id"],
+            scenario_id=row["scenario_id"],
+            seed=row["seed"],
+            status=row["status"],
+            created_at=datetime.fromisoformat(row["created_at"]),
+            completed_at=datetime.fromisoformat(row["completed_at"]) if row["completed_at"] else None,
+            error=row["error"],
+            manifest_key=row["manifest_key"],
+        )
+
+    def list_runs(self, *, limit: int = 50, offset: int = 0) -> list[RunRecord]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM runs ORDER BY created_at DESC LIMIT ? OFFSET ?",
+                (limit, offset),
+            ).fetchall()
+        return [
+            RunRecord(
+                run_id=r["run_id"],
+                dataset_id=r["dataset_id"],
+                config_id=r["config_id"],
+                scenario_id=r["scenario_id"],
+                seed=r["seed"],
+                status=r["status"],
+                created_at=datetime.fromisoformat(r["created_at"]),
+                completed_at=datetime.fromisoformat(r["completed_at"]) if r["completed_at"] else None,
+                error=r["error"],
+                manifest_key=r["manifest_key"],
+            )
+            for r in rows
+        ]
+
+
+__all__ = [
+    "ConfigRecord",
+    "DatasetRecord",
+    "MetadataStore",
+    "RunRecord",
+]

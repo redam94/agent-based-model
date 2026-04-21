@@ -40,7 +40,9 @@ WORKDIR /workspace
 
 COPY --from=builder /workspace /workspace
 
-RUN useradd --create-home --uid 1001 abm
+RUN useradd --create-home --uid 1001 abm \
+ && mkdir -p /tmp/abm \
+ && chown -R abm:abm /tmp/abm
 USER abm
 
 CMD ["arq", "abm_worker.worker.WorkerSettings"]

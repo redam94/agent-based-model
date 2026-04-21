@@ -16,7 +16,7 @@ from abm.config import (
     ProductUniverse,
     RegionUniverse,
 )
-from abm.io import DatasetFrames, build_kernel_inputs
+from abm.io.adapter import DatasetFrames, build_kernel_inputs
 
 
 def _channel(name: str) -> ChannelConfig:

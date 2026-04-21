@@ -50,13 +50,13 @@ format:
 	$(RUFF) check --fix packages apps
 
 typecheck:
-	$(MYPY) packages/abm/src packages/contracts/src
+	$(MYPY) packages/abm/src packages/contracts/src apps/backend apps/worker
 
 test:
-	$(PT) packages/abm/tests
+	$(PT)
 
 test-fast:
-	$(PT) -m "not slow" packages/abm/tests
+	$(PT) -m "not slow"
 
 precommit:
 	$(PC) run --all-files
